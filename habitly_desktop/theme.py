@@ -6,8 +6,8 @@ import math
 from typing import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import QAbstractButton, QFrame, QSizePolicy, QWidget
+from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QRadialGradient
+from PySide6.QtWidgets import QAbstractButton, QApplication, QFrame, QSizePolicy, QWidget
 
 PALETTE = {
     "bg": "#f5f7f4",
@@ -247,17 +247,121 @@ QPushButton#DangerBtn:hover {
     background-color: #f6d5d5;
 }
 
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {
     background-color: #ffffff;
     color: #1d2822;
-    border: 1px solid #e4e9e4;
+    border: 1px solid #d9e1da;
     border-radius: 10px;
     padding: 8px 11px;
     font-size: 12px;
 }
 
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus {
     border-color: #255d46;
+}
+
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {
+    background-color: #f4f7f4;
+    color: #9aa49d;
+}
+
+QComboBox {
+    padding-right: 26px;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
+    border: none;
+    background: transparent;
+}
+
+QComboBox::down-arrow {
+    width: 0px;
+    height: 0px;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid #255d46;
+    margin-right: 6px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    color: #1d2822;
+    border: 1px solid #d5e2d8;
+    border-radius: 10px;
+    padding: 4px;
+    selection-background-color: #eef6f0;
+    selection-color: #173e2f;
+    outline: 0;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 26px;
+    padding: 5px 10px;
+    color: #1d2822;
+    border-radius: 6px;
+}
+
+QComboBox QAbstractItemView::item:hover {
+    background-color: #f3f7f4;
+}
+
+QLabel {
+    color: #1d2822;
+    background: transparent;
+}
+
+QLabel#FormLabel {
+    color: #415148;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QDialog, QMessageBox {
+    background-color: #ffffff;
+    color: #1d2822;
+}
+
+QMessageBox QLabel {
+    color: #1d2822;
+    font-size: 12px;
+}
+
+QMessageBox QPushButton {
+    background-color: #255d46;
+    color: #ffffff;
+    border: none;
+    border-radius: 9px;
+    padding: 7px 16px;
+    font-weight: 700;
+    font-size: 12px;
+    min-width: 72px;
+}
+
+QMessageBox QPushButton:hover {
+    background-color: #173e2f;
+}
+
+QCalendarWidget QWidget {
+    background-color: #ffffff;
+    color: #1d2822;
+}
+
+QCalendarWidget QToolButton {
+    color: #173e2f;
+    background-color: #eef4ef;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-weight: 700;
+}
+
+QCalendarWidget QAbstractItemView:enabled {
+    background-color: #ffffff;
+    color: #1d2822;
+    selection-background-color: #255d46;
+    selection-color: #ffffff;
 }
 
 QProgressBar#HabitTrack {
@@ -316,6 +420,24 @@ QScrollBar::handle:horizontal {
     min-width: 24px;
 }
 """
+
+
+def apply_light_palette(app: QApplication) -> None:
+    """Force clean light palette & Fusion style so Windows dark mode never corrupts widgets."""
+    app.setStyle("Fusion")
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#f5f7f4"))
+    pal.setColor(QPalette.WindowText, QColor("#1d2822"))
+    pal.setColor(QPalette.Base, QColor("#ffffff"))
+    pal.setColor(QPalette.AlternateBase, QColor("#f6f9f6"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#173e2f"))
+    pal.setColor(QPalette.ToolTipText, QColor("#ffffff"))
+    pal.setColor(QPalette.Text, QColor("#1d2822"))
+    pal.setColor(QPalette.Button, QColor("#ffffff"))
+    pal.setColor(QPalette.ButtonText, QColor("#1d2822"))
+    pal.setColor(QPalette.Highlight, QColor("#255d46"))
+    pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+    app.setPalette(pal)
 
 
 class HabitlyToggle(QAbstractButton):

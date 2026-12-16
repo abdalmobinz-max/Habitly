@@ -42,9 +42,7 @@ class SettingsView(QScrollArea):
     toggles_changed = Signal()
     rpc_settings_saved = Signal()
     flush_requested = Signal()
-    auth_login_requested = Signal(str, str, bool)  # email, password, create_account
-    auth_google_requested = Signal(str, str)  # client_id, client_secret
-    auth_uid_connect_requested = Signal(str, str)  # uid, display_name
+    auth_google_requested = Signal()
     auth_logout_requested = Signal()
     backup_restored = Signal()
     data_reset = Signal()
@@ -134,7 +132,7 @@ class SettingsView(QScrollArea):
         rl.addLayout(
             self._make_toggle_row(
                 "Sync Telemetry to Habitly",
-                "Buffer gaming, focus & media minutes and flush every 5 minutes",
+                "Persist whole-day gaming, focus & media minutes and sync every 30 seconds",
                 self._habitly_toggle,
             )
         )
@@ -149,15 +147,21 @@ class SettingsView(QScrollArea):
             )
         )
 
+        uid_lbl = QLabel("Habitly UID")
+        uid_lbl.setObjectName("FormLabel")
+        uid_lbl.setFixedWidth(92)
         uid_row = QHBoxLayout()
-        uid_row.addWidget(QLabel("Habitly UID:"))
+        uid_row.addWidget(uid_lbl)
         self._uid_edit = QLineEdit()
-        self._uid_edit.setPlaceholderText("Firebase Auth UID")
+        self._uid_edit.setPlaceholderText("Auto-filled on Google Sign-In")
         uid_row.addWidget(self._uid_edit, stretch=1)
         rl.addLayout(uid_row)
 
+        sa_lbl = QLabel("Service JSON")
+        sa_lbl.setObjectName("FormLabel")
+        sa_lbl.setFixedWidth(92)
         sa_row = QHBoxLayout()
-        sa_row.addWidget(QLabel("Service JSON:"))
+        sa_row.addWidget(sa_lbl)
         self._sa_edit = QLineEdit()
         self._sa_edit.setPlaceholderText("habitly-service-account.json")
         browse_sa = QPushButton("Browse…")
@@ -167,80 +171,66 @@ class SettingsView(QScrollArea):
         sa_row.addWidget(browse_sa)
         rl.addLayout(sa_row)
 
+        flush_lbl = QLabel("Sync interval")
+        flush_lbl.setObjectName("FormLabel")
+        flush_lbl.setFixedWidth(92)
         rpc_btns = QHBoxLayout()
-        rpc_btns.addWidget(QLabel("Flush (s):"))
+        rpc_btns.addWidget(flush_lbl)
         self._flush_spin = QDoubleSpinBox()
+        self._flush_spin.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self._flush_spin.setDecimals(0)
+        self._flush_spin.setSuffix(" s")
+        self._flush_spin.setAlignment(Qt.AlignCenter)
+        self._flush_spin.setFixedWidth(74)
         self._flush_spin.setRange(15.0, 1800.0)
         self._flush_spin.setSingleStep(30.0)
-        save_rpc = QPushButton("Save & Apply")
+        save_rpc = QPushButton("Save && Apply")
         save_rpc.setObjectName("PrimaryBtn")
+        save_rpc.setCursor(Qt.PointingHandCursor)
         save_rpc.clicked.connect(self._save_rpc_fields)
         flush_btn = QPushButton("Flush Now")
         flush_btn.setObjectName("SecondaryBtn")
+        flush_btn.setCursor(Qt.PointingHandCursor)
         flush_btn.clicked.connect(self.flush_requested.emit)
         rpc_btns.addWidget(self._flush_spin)
+        rpc_btns.addStretch()
         rpc_btns.addWidget(save_rpc)
         rpc_btns.addWidget(flush_btn)
         rl.addLayout(rpc_btns)
         right_col.addWidget(rpc_card)
 
-        # Native Cloud Auth Card
+        # Single Universal Google Account Card
         auth_card = QFrame()
         auth_card.setObjectName("Card")
         al = QVBoxLayout(auth_card)
         al.setContentsMargins(20, 18, 20, 18)
         al.setSpacing(10)
-        at = QLabel("Firebase Cloud Account")
+        at = QLabel("Google Account & Cloud Sync")
         at.setObjectName("CardTitle")
-        self._auth_status_lbl = QLabel("Not signed in (local offline cache active)")
+        self._auth_status_lbl = QLabel("Not signed in — sign in with the same Google account as Habitly Web.")
         self._auth_status_lbl.setObjectName("CardSub")
         self._auth_status_lbl.setWordWrap(True)
         al.addWidget(at)
         al.addWidget(self._auth_status_lbl)
 
-        self._google_oauth_id_edit = QLineEdit()
-        self._google_oauth_id_edit.setPlaceholderText("Optional: Custom Google OAuth Client ID (blank = Firebase default)")
-        self._google_oauth_sec_edit = QLineEdit()
-        self._google_oauth_sec_edit.setPlaceholderText("Optional: Client Secret")
-        self._google_oauth_sec_edit.setEchoMode(QLineEdit.Password)
-
-        google_btn = QPushButton("Continue with Google")
-        google_btn.setObjectName("PrimaryBtn")
-        google_btn.clicked.connect(
-            lambda: self.auth_google_requested.emit(
-                self._google_oauth_id_edit.text(),
-                self._google_oauth_sec_edit.text(),
-            )
-        )
-        al.addWidget(google_btn)
-        al.addWidget(self._google_oauth_id_edit)
-        al.addWidget(self._google_oauth_sec_edit)
-
-        self._email_edit = QLineEdit()
-        self._email_edit.setPlaceholderText("Email address")
-        self._pass_edit = QLineEdit()
-        self._pass_edit.setPlaceholderText("Password")
-        self._pass_edit.setEchoMode(QLineEdit.Password)
-        al.addWidget(self._email_edit)
-        al.addWidget(self._pass_edit)
+        self._google_btn = QPushButton("Continue with Google")
+        self._google_btn.setObjectName("PrimaryBtn")
+        self._google_btn.setCursor(Qt.PointingHandCursor)
+        self._google_btn.clicked.connect(self.auth_google_requested.emit)
+        al.addWidget(self._google_btn)
 
         auth_btn_row = QHBoxLayout()
-        signin_btn = QPushButton("Sign in")
-        signin_btn.setObjectName("PrimaryBtn")
-        signin_btn.clicked.connect(lambda: self.auth_login_requested.emit(self._email_edit.text(), self._pass_edit.text(), False))
-        signup_btn = QPushButton("Create account")
-        signup_btn.setObjectName("SecondaryBtn")
-        signup_btn.clicked.connect(lambda: self.auth_login_requested.emit(self._email_edit.text(), self._pass_edit.text(), True))
-        uid_conn_btn = QPushButton("Link UID + Service JSON")
-        uid_conn_btn.setObjectName("SecondaryBtn")
-        uid_conn_btn.clicked.connect(self._connect_uid_direct)
-        signout_btn = QPushButton("Sign out")
-        signout_btn.setObjectName("SecondaryBtn")
-        signout_btn.clicked.connect(self.auth_logout_requested.emit)
-        auth_btn_row.addWidget(signin_btn)
-        auth_btn_row.addWidget(signup_btn)
-        auth_btn_row.addWidget(uid_conn_btn)
-        auth_btn_row.addWidget(signout_btn)
+        self._copy_uid_btn = QPushButton("Copy UID")
+        self._copy_uid_btn.setObjectName("SecondaryBtn")
+        self._copy_uid_btn.setCursor(Qt.PointingHandCursor)
+        self._copy_uid_btn.clicked.connect(self._copy_uid)
+        self._signout_btn = QPushButton("Sign out")
+        self._signout_btn.setObjectName("SecondaryBtn")
+        self._signout_btn.setCursor(Qt.PointingHandCursor)
+        self._signout_btn.clicked.connect(self.auth_logout_requested.emit)
+        auth_btn_row.addWidget(self._copy_uid_btn)
+        auth_btn_row.addWidget(self._signout_btn)
+        auth_btn_row.addStretch()
         al.addLayout(auth_btn_row)
         right_col.addWidget(auth_card)
 
@@ -320,10 +310,13 @@ class SettingsView(QScrollArea):
                     rule_cb.setCurrentIndex(r_idx)
 
                 mins_spin = QSpinBox()
+                mins_spin.setButtonSymbols(QSpinBox.NoButtons)
+                mins_spin.setSuffix(" m")
+                mins_spin.setAlignment(Qt.AlignCenter)
                 mins_spin.setRange(1, 1440)
                 mins_spin.setValue(int(cur_rule.get("minutes") or 60))
                 mins_spin.setEnabled(r_type != "none")
-                mins_spin.setFixedWidth(74)
+                mins_spin.setFixedWidth(70)
 
                 rule_cb.currentIndexChanged.connect(
                     lambda _=0, i=idx, cb=rule_cb, sp=mins_spin: self._update_rule(i, cb.currentData(), sp.value(), sp)
@@ -350,16 +343,21 @@ class SettingsView(QScrollArea):
             self._uid_edit.setText(self.config.habitly_uid or self.firebase_svc.uid)
             self._sa_edit.setText(self.config.habitly_service_account_path)
             self._flush_spin.setValue(float(self.config.habitly_flush_interval))
-            self._google_oauth_id_edit.setText(self.firebase_svc.oauth_config.get("client_id", ""))
-            self._google_oauth_sec_edit.setText(self.firebase_svc.oauth_config.get("client_secret", ""))
 
             if self.firebase_svc.uid:
-                mode = self.firebase_svc.session.get("authMode", "cloud")
                 self._auth_status_lbl.setText(
-                    f"Signed in as {self.firebase_svc.display_name} ({mode}) • UID: {self.firebase_svc.uid}"
+                    f"Signed in with Google as {self.firebase_svc.display_name} • UID: {self.firebase_svc.uid}"
                 )
+                self._google_btn.setText("Switch Google Account")
+                self._copy_uid_btn.setVisible(True)
+                self._signout_btn.setVisible(True)
             else:
-                self._auth_status_lbl.setText("Not signed in (local offline cache active)")
+                self._auth_status_lbl.setText(
+                    "Not signed in — continue with the same Google account you use on Habitly Web."
+                )
+                self._google_btn.setText("Continue with Google")
+                self._copy_uid_btn.setVisible(False)
+                self._signout_btn.setVisible(False)
         finally:
             self._syncing_ui = False
 
@@ -437,17 +435,12 @@ class SettingsView(QScrollArea):
         self.rpc_settings_saved.emit()
         QMessageBox.information(self, "Habitly Pro", "Smart-RPC & telemetry settings saved.")
 
-    def _connect_uid_direct(self) -> None:
-        uid = self._uid_edit.text().strip()
-        if not uid:
-            QMessageBox.warning(self, "Habitly Pro", "Enter your Firebase UID first.")
-            return
-        self.config.habitly_uid = uid
-        self.config.habitly_service_account_path = (
-            self._sa_edit.text().strip() or "habitly-service-account.json"
-        )
-        self.rpc_settings_saved.emit()
-        self.auth_uid_connect_requested.emit(uid, "Habitly user")
+    def _copy_uid(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        uid = self.firebase_svc.uid or self.config.habitly_uid
+        if uid:
+            QApplication.clipboard().setText(uid)
+            QMessageBox.information(self, "Habitly Pro", "Firebase UID copied to clipboard.")
 
     def _export_backup(self) -> None:
         path, _ = QFileDialog.getSaveFileName(

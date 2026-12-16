@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from habitly_desktop import APP_ID, APP_TITLE, APP_VERSION, MUTEX_NAME, SHOW_EVENT_NAME
 from habitly_desktop.main_window import HabitlyMainWindow
+from habitly_desktop.theme import apply_light_palette
 
 _ROOT_DIR = Path(__file__).resolve().parent.parent
 _RPC_ASSETS_DIR = _ROOT_DIR / "RPC Assets"
@@ -86,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
         app = QApplication(sys.argv)
+        apply_light_palette(app)
         app.setApplicationName(APP_TITLE)
         app.setApplicationVersion(APP_VERSION)
         app.setQuitOnLastWindowClosed(False)

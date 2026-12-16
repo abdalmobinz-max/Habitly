@@ -36,7 +36,7 @@ A synchronized **GitHub Pages web application** and **100% native Windows deskto
   - Attach optional rules per habit in Settings (`Focus ≥ Xm` or `Gaming ≤ Xm`) to auto-complete or uncheck today's unlocked habits from live telemetry.
   - Toggle **Sync with Smart-RPC** (`users/{uid}.settings.rpcSyncEnabled`) from Web, Desktop, or [SmartRPC](https://github.com/abdalmobinz-max/Smart-RPC) — changes stay mirrored across all clients.
 - **Pure Native Windows Desktop App (`Habitly-Pro-v1.0.0-Setup.exe`)**:
-  - Built in **PySide6 (Qt6)** (`<1s` offline cache startup, Google OAuth PKCE / Email / UID linking, System Tray quick-toggles, and integrated telemetry daemon) — zero browser tabs or localhost webview wrappers.
+  - Built in **PySide6 (Qt6)** (`<1s` offline cache startup, universal Google Sign-In, System Tray quick-toggles, and integrated telemetry daemon) — zero browser tabs or localhost webview wrappers.
 
 ---
 
@@ -48,7 +48,7 @@ Use Habitly Pro directly in any browser at **[`abdalmobinz-max.github.io/Habitly
 ### Option 2: Windows Stock Desktop Installer ([`Releases v1.0.0`](https://github.com/abdalmobinz-max/Habitly/releases))
 1. Download and run **`Habitly-Pro-v1.0.0-Setup.exe`** from the [Releases page](https://github.com/abdalmobinz-max/Habitly/releases).
 2. Installs cleanly into `%LocalAppData%\Programs\HabitlyPro\HabitlyPro.exe` with Start Menu / Desktop shortcuts, optional Windows auto-start, and standard Add/Remove Programs uninstall support.
-3. Sign in with **Google**, **Email / Password**, or link your Firebase UID + external `habitly-service-account.json` in **Settings**.
+3. Sign in with your **Google** account (universal single sign-in shared with Habitly Web).
 4. *(Companion app)* Grab **`SmartRPC-v1.2.0-Setup.exe`** from [**`abdalmobinz-max/Smart-RPC`**](https://github.com/abdalmobinz-max/Smart-RPC/releases) for standalone Discord Rich Presence + background telemetry.
 
 ### Option 3: Self-Host or Build From Source

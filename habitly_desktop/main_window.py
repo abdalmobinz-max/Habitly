@@ -373,9 +373,7 @@ class HabitlyMainWindow(QMainWindow):
         self.settings_view.toggles_changed.connect(self._on_toggles_changed)
         self.settings_view.rpc_settings_saved.connect(self._on_rpc_settings_saved)
         self.settings_view.flush_requested.connect(lambda: self.rpc_worker.flush_now())
-        self.settings_view.auth_login_requested.connect(self._on_auth_login)
-        self.settings_view.auth_google_requested.connect(self._on_auth_google)
-        self.settings_view.auth_uid_connect_requested.connect(self._on_uid_connect)
+        self.settings_view.auth_google_requested.connect(lambda: self._on_auth_google())
         self.settings_view.auth_logout_requested.connect(self._on_auth_logout)
         self.settings_view.backup_restored.connect(self._on_backup_or_reset)
         self.settings_view.data_reset.connect(self._on_data_reset)
@@ -685,72 +683,30 @@ class HabitlyMainWindow(QMainWindow):
         dlg = QDialog(self)
         dlg.setWindowTitle("Sign in to Habitly Pro")
         dlg.setWindowIcon(self._icon)
-        dlg.setMinimumWidth(440)
+        dlg.setMinimumWidth(400)
         dlg.setStyleSheet(HABITLY_QSS)
         lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(24, 22, 24, 22)
-        lay.setSpacing(12)
+        lay.setContentsMargins(24, 24, 24, 24)
+        lay.setSpacing(14)
 
-        t = QLabel("Connect your Habitly Cloud account")
+        t = QLabel("Sign in with Google")
         t.setObjectName("CardTitle")
-        s = QLabel("Sign in with Google (Firebase Auth), Email/Password, or link your UID in Settings.")
+        s = QLabel(
+            "Use the same Google account as Habitly Web so all habits, day locks, and Smart-RPC telemetry stay synchronized automatically."
+        )
         s.setObjectName("CardSub")
         s.setWordWrap(True)
         lay.addWidget(t)
         lay.addWidget(s)
 
-        cid_in = QLineEdit(self.firebase_svc.oauth_config.get("client_id", ""))
-        cid_in.setPlaceholderText("Optional: Custom Google OAuth Client ID (leave blank to use Firebase)")
-        csec_in = QLineEdit(self.firebase_svc.oauth_config.get("client_secret", ""))
-        csec_in.setPlaceholderText("Optional: Client Secret")
-        csec_in.setEchoMode(QLineEdit.Password)
-
         g_btn = QPushButton("Continue with Google")
         g_btn.setObjectName("PrimaryBtn")
+        g_btn.setCursor(Qt.PointingHandCursor)
+        g_btn.clicked.connect(lambda: (dlg.accept(), self._on_auth_google()))
         lay.addWidget(g_btn)
-        lay.addWidget(cid_in)
-        lay.addWidget(csec_in)
-
-        sep = QLabel("— or sign in with Email / Password —")
-        sep.setObjectName("CardSub")
-        sep.setAlignment(Qt.AlignCenter)
-        lay.addWidget(sep)
-
-        email_in = QLineEdit()
-        email_in.setPlaceholderText("Email address")
-        pass_in = QLineEdit()
-        pass_in.setPlaceholderText("Password")
-        pass_in.setEchoMode(QLineEdit.Password)
-        lay.addWidget(email_in)
-        lay.addWidget(pass_in)
-
-        btns = QHBoxLayout()
-        si_btn = QPushButton("Sign in")
-        si_btn.setObjectName("SecondaryBtn")
-        su_btn = QPushButton("Create account")
-        su_btn.setObjectName("SecondaryBtn")
-        st_btn = QPushButton("Use UID in Settings")
-        st_btn.setObjectName("SecondaryBtn")
-        btns.addWidget(si_btn)
-        btns.addWidget(su_btn)
-        btns.addWidget(st_btn)
-        lay.addLayout(btns)
-
-        def _submit(create: bool) -> None:
-            dlg.accept()
-            self._on_auth_login(email_in.text(), pass_in.text(), create)
-
-        def _submit_google() -> None:
-            dlg.accept()
-            self._on_auth_google(cid_in.text(), csec_in.text())
-
-        g_btn.clicked.connect(_submit_google)
-        si_btn.clicked.connect(lambda: _submit(False))
-        su_btn.clicked.connect(lambda: _submit(True))
-        st_btn.clicked.connect(lambda: (dlg.reject(), self._switch_page(3)))
         dlg.exec()
 
-    def _on_auth_google(self, client_id: str, client_secret: str) -> None:
+    def _on_auth_google(self, client_id: str = "", client_secret: str = "") -> None:
         cid = client_id.strip() or self.firebase_svc.oauth_config.get("client_id", "")
         csec = client_secret.strip() or self.firebase_svc.oauth_config.get("client_secret", "")
         if cid:
@@ -772,36 +728,6 @@ class HabitlyMainWindow(QMainWindow):
         self._refresh_all()
         self._trigger_cloud_load()
         QMessageBox.information(self, APP_TITLE, f"Signed in with Google as {self.firebase_svc.display_name}.")
-
-    def _on_auth_login(self, email: str, password: str, create: bool) -> None:
-        if not email.strip() or not password:
-            QMessageBox.warning(self, APP_TITLE, "Enter both email and password.")
-            return
-        try:
-            sess = self.firebase_svc.sign_in_email_password(email, password, create_account=create)
-            self.config.habitly_uid = sess["uid"]
-            self.config.save(str(self.config_path))
-            self.rpc_worker.refresh()
-            self._refresh_all()
-            self._trigger_cloud_load()
-            QMessageBox.information(self, APP_TITLE, f"Signed in as {self.firebase_svc.display_name}.")
-        except Exception as exc:
-            QMessageBox.warning(self, APP_TITLE, f"Sign-in failed: {exc}")
-
-    def _on_uid_connect(self, uid: str, display_name: str) -> None:
-        sa_path = resolve_external_sa_path(self.config.habitly_service_account_path)
-        self.firebase_svc.configure_service_account(uid, sa_path)
-        if not self.firebase_svc._sa_bridge:
-            QMessageBox.warning(
-                self,
-                APP_TITLE,
-                "Could not find valid habitly-service-account.json. Select it under Service JSON first.",
-            )
-            return
-        self.firebase_svc.connect_with_uid(uid, display_name)
-        self._refresh_all()
-        self._trigger_cloud_load()
-        QMessageBox.information(self, APP_TITLE, f"Linked UID {uid} via service account.")
 
     def _on_auth_logout(self) -> None:
         self.firebase_svc.clear_session()

@@ -256,27 +256,6 @@ class FirebaseNativeService:
                 msg = body[:200]
             raise RuntimeError(f"Firebase HTTP {exc.code}: {msg}") from exc
 
-    def sign_in_email_password(self, email: str, password: str, create_account: bool = False) -> dict[str, Any]:
-        endpoint = "accounts:signUp" if create_account else "accounts:signInWithPassword"
-        url = f"https://identitytoolkit.googleapis.com/v1/{endpoint}?key={urllib.parse.quote(self.api_key)}"
-        resp = self._http_json(
-            "POST",
-            url,
-            {"email": email.strip(), "password": password, "returnSecureToken": True},
-        )
-        expires_in = float(resp.get("expiresIn") or 3600)
-        session = {
-            "uid": resp["localId"],
-            "email": resp.get("email", email.strip()),
-            "displayName": resp.get("displayName") or resp.get("email", email.strip()).split("@")[0],
-            "idToken": resp["idToken"],
-            "refreshToken": resp["refreshToken"],
-            "expiresAt": time.time() + expires_in,
-            "authMode": "email",
-        }
-        self.save_session(session)
-        return session
-
     def connect_with_uid(self, uid: str, display_name: str = "Habitly user") -> dict[str, Any]:
         session = {
             "uid": uid.strip(),
