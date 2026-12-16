@@ -16,9 +16,8 @@ __pycache__/
 .build-venv/
 build/
 dist/
-RPC Assets/build/
-RPC Assets/dist/
-RPC Assets/release/
+*.exe
+RPC Assets/
 
 # Node & OS files
 node_modules/
