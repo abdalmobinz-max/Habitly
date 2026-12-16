@@ -1,0 +1,30 @@
+# Sensitive credentials & local Smart-RPC configuration
+**/habitly-service-account.json
+**/rpc_config.json
+**/oauth_config.json
+**/versioned_icon_cache.json
+.env
+.env.*
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# PyInstaller / Windows build artifacts & virtual environments
+.build-venv/
+build/
+dist/
+RPC Assets/build/
+RPC Assets/dist/
+RPC Assets/release/
+
+# Node & OS files
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Standalone binaries (upload to GitHub Releases) & nested Smart-RPC repo
+*.exe
+RPC Assets/

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#173e2f">
+<title>Habitly Pro — Habit System</title>
+<link rel="icon" type="image/png" href="./assets/habitly.png">
+<link rel="apple-touch-icon" href="./assets/habitly.png">
+<link rel="stylesheet" href="./styles/variables.css">
+<link rel="stylesheet" href="./styles/layout.css">
+<link rel="stylesheet" href="./styles/components.css">
+<link rel="stylesheet" href="./styles/auth.css">
+</head>
+<body>
+<section id="loginScreen" aria-label="Habitly login">
+  <div class="login-card">
+    <div class="login-mark">✓</div>
+    <h1>Welcome to Habitly</h1>
+    <p>Build better days, one habit at a time. Sign in to enter your personal habit dashboard.</p>
+    <button id="googleLogin" class="google-login" type="button">
+      <span class="google-g" aria-hidden="true"><span></span></span>
+      <span id="googleLoginText">Continue with Google</span>
+    </button>
+    <div id="authError" class="auth-error"></div>
+    <button id="retryCloud" class="google-login" type="button" style="display:none;margin-top:6px;">Retry connecting</button>
+    <p class="login-note">Secure sign-in powered by Google and Firebase Authentication.</p>
+  </div>
+</section>
+<div id="appShell">
+<div class="app">
+<aside class="sidebar">
+ <div class="logo"><div class="mark">✓</div><span>habitly</span></div>
+ <div class="nav">
+  <p class="nav-label">Workspace</p>
+  <button class="active" data-page="dashboard"><i class="icon">▦</i><span>Dashboard</span></button>
+  <button data-page="history"><i class="icon">◷</i><span>History</span></button>
+  <button data-page="tracker"><i class="icon">✓</i><span>Habit tracker</span></button>
+  <p class="nav-label">Manage</p>
+  <button data-page="settings"><i class="icon">⚙</i><span>Settings</span></button>
+ </div>
+ <div class="side-foot"><b>Automatic saving</b><p>Your changes are safely saved every 15 seconds and when you leave.</p><div class="autosave-side"><i class="pulse"></i><span id="sideSave">Waiting for changes</span></div></div>
+</aside>
+<main class="main">
+<div class="top"><div><div class="eyebrow" id="dateLine"></div><h1 id="greeting"></h1></div><div class="status"><div class="save-status" id="saveStatus">● All changes saved</div><div class="user-menu"><span class="user-name" id="userName">Habitly user</span><div class="avatar" id="userAvatar">H</div><button class="logout-btn" id="logoutBtn" type="button">Log out</button></div></div></div>
+
+<section class="page active" id="dashboard">
+ <div class="hero"><div class="eyebrow" style="color:#b8d4c4">YOUR HABIT ECOSYSTEM</div><h2>See your day, week and month in one calm place.</h2><p>Three different time scales. One less excuse for pretending you forgot what you were supposed to do.</p><div class="month-badge" id="monthBadge"></div></div>
+ <div class="stats">
+  <div class="stat"><div class="stat-row">Completed <span class="badge-icon bi1">✓</span></div><div class="big" id="doneCount">0</div><div class="small">checkmarks this month</div></div>
+  <div class="stat"><div class="stat-row">Due today <span class="badge-icon bi2">◷</span></div><div class="big" id="dueTodayCount">0</div><div class="small">habits still swimming around</div></div>
+  <div class="stat"><div class="stat-row">Best streak <span class="badge-icon bi3">⚡</span></div><div class="big" id="bestStreak">0</div><div class="small">consecutive active days</div></div>
+  <div class="stat"><div class="stat-row">This week <span class="badge-icon bi4">↗</span></div><div class="big" id="weekRate">0%</div><div class="small">weekly completion rate</div></div>
+ </div>
+
+ <div class="dashboard-grid">
+  <div class="card"><div class="head"><div><div class="title">Progress at every scale</div><div class="sub">Daily, weekly and monthly completion</div></div></div>
+   <div class="progress-cards">
+    <div class="progress-card"><h4>Today</h4><div class="donut" id="dailyDonut" style="--c:#5d8fcb"><b id="dailyPct">0%</b></div><div class="donut-note" id="dailyNote">0 of 0 completed</div></div>
+    <div class="progress-card"><h4>This week</h4><div class="donut" id="weeklyDonut" style="--c:#d47da6"><b id="weeklyPct">0%</b></div><div class="donut-note" id="weeklyNote">0 of 0 completed</div></div>
+    <div class="progress-card"><h4>This month</h4><div class="donut" id="monthlyDonut" style="--c:#255d46"><b id="monthlyPct">0%</b></div><div class="donut-note" id="monthlyNote">0 of 0 completed</div></div>
+   </div>
+  </div>
+  <div class="card"><div class="head"><div><div class="title">Monthly activity</div><div class="sub">Completed habits each day</div></div></div><div class="chart" id="chart"></div></div>
+ </div>
+
+ <div class="today-layout">
+  <div class="card">
+   <div class="head">
+    <div><div class="title">Due today</div><div class="sub">The things Future You is quietly hoping Present You handles.</div></div>
+    <button type="button" class="lock-day-btn" id="lockDayBtn">🔒 Lock the day</button>
+   </div>
+   <div class="day-locked-banner" id="dayLockedBanner" style="display:none"></div>
+   <div class="due-list" id="dueList"></div>
+  </div>
+  <div class="aquarium"><div class="water-glow"></div><div class="aquarium-caption">Today's aquarium<small id="aquariumText">Loading today's habits...</small></div>
+   <div class="fish f1"><span></span></div><div class="fish f2"><span></span></div><div class="fish f3"><span></span></div>
+   <div class="plant p1"></div><div class="plant p2"></div>
+   <div class="bubble" style="left:15%;bottom:30px;width:12px;height:12px;animation-duration:6s"></div>
+   <div class="bubble" style="left:48%;bottom:30px;width:8px;height:8px;animation-duration:8s;animation-delay:-3s"></div>
+   <div class="bubble" style="left:75%;bottom:30px;width:16px;height:16px;animation-duration:7s;animation-delay:-5s"></div>
+   <div class="sand"></div>
+  </div>
+ </div>
+
+ <div class="card telemetry-card">
+  <div class="head">
+   <div>
+    <div class="title">Desktop &amp; Gaming Telemetry (Smart-RPC)</div>
+    <div class="sub" id="telemetrySubtitle">Private desktop &amp; gaming durations streamed from Smart-RPC every 5 minutes.</div>
+   </div>
+   <span class="telemetry-pill" id="telemetrySyncPill">Waiting for Smart-RPC</span>
+  </div>
+  <div class="telemetry-grid">
+   <div class="telemetry-metric">
+    <div class="label">Gaming mins</div>
+    <div class="val" id="telemetryGamingMins">0.0m</div>
+    <div class="small">Today's detected gaming</div>
+   </div>
+   <div class="telemetry-metric">
+    <div class="label">Focus mins</div>
+    <div class="val" id="telemetryFocusMins">0.0m</div>
+    <div class="small">IDEs, Blender &amp; deep work</div>
+   </div>
+   <div class="telemetry-metric">
+    <div class="label">Other mins</div>
+    <div class="val" id="telemetryOtherMins">0.0m</div>
+    <div class="small">Browsers &amp; general apps</div>
+   </div>
+   <div class="telemetry-apps">
+    <div class="telemetry-apps-title">Top active apps today</div>
+    <div class="telemetry-app-list" id="telemetryAppsList">
+     <div class="empty-day">No app sessions recorded yet today.</div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div class="dashboard-grid" style="margin-top:20px">
+  <div class="card"><div class="head"><div><div class="title">Habit performance</div><div class="sub">Your most consistent habits</div></div></div><div class="top-list" id="performance"></div></div>
+  <div class="card"><div class="head"><div><div class="title">Top habits</div><div class="sub">The current overachievers</div></div></div><div class="top-list" id="topHabits"></div></div>
+ </div>
+
+ <div class="month-history">
+  <div class="card history-card">
+   <div class="head">
+    <div>
+     <div class="title">Your month, day by day</div>
+     <div class="sub">Each bar grows directly with the number of habits completed that day. Tap a bar for the full record.</div>
+    </div>
+    <div class="sub" id="historyMonthLabel"></div>
+   </div>
+   <div class="history-scroll"><div class="history-chart" id="historyChart"></div></div>
+   <div class="day-details" id="dayDetails"></div>
+  </div>
+ </div>
+</section>
+
+<section class="page" id="history"></section>
+
+<section class="page" id="tracker">
+ <div class="tracker-top"><div><h2>Habit tracker</h2><p>Descriptive habit analytics, daily streaks, weekday vs. weekend trends, and full monthly matrix.</p></div><div class="controls"><select id="monthSelect"></select><select id="yearSelect"></select><button id="todayBtn">Today</button></div></div>
+ <div class="stats" id="trackerSummary"></div>
+ <div class="card" id="trackerDeepDive" style="margin-bottom:20px"></div>
+ <div class="card tracker-card"><table class="table"><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table></div>
+</section>
+
+<section class="page" id="settings">
+ <div class="tracker-top"><div><h2>Settings</h2><p>Make the system yours. Miraculously, software can adapt to humans.</p></div></div>
+ <div class="settings-grid">
+  <div class="card"><div class="head"><div><div class="title">Your habits</div><div class="sub">Edit your habit list or attach optional Smart-RPC auto-completion rules.</div></div></div><div id="habitEditor"></div><button class="primary" id="addHabit">+ Add habit</button></div>
+  <div class="card">
+   <div class="head"><div><div class="title">Smart-RPC &amp; Data</div><div class="sub">Two-way desktop telemetry sync and cloud backups.</div></div></div>
+   <div class="sync-setting-box">
+    <div>
+     <div class="title" style="font-size:13px">Sync with Smart-RPC</div>
+     <div class="sub">Bound to Firestore <code>settings.rpcSyncEnabled</code>. Syncs automatically with Smart-RPC on desktop.</div>
+    </div>
+    <label class="switch" aria-label="Sync with Smart-RPC">
+     <input type="checkbox" id="rpcSyncToggle" checked>
+     <span class="slider"></span>
+    </label>
+   </div>
+   <div class="uid-box">
+    <span><strong>Your UID:</strong> <code id="settingsUidValue">Not signed in</code></span>
+    <button class="secondary-btn" id="copyUidBtn" type="button">Copy UID</button>
+   </div>
+   <p class="note">Auto-save runs every 15 seconds. Data is also saved when you leave or close the page. Export a backup before switching devices.</p>
+   <button class="primary" id="exportBtn">Export backup</button><br><br>
+   <input type="file" id="importFile" accept=".json"><br><br>
+   <button class="danger" id="resetBtn">Reset all data</button>
+  </div>
+ </div>
+</section>
+</main>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

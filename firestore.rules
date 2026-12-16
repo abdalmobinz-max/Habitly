@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (must match request.auth.uid)
+    // Fields:
+    //   - profile: map (required on create) - { uid: string (== userId), displayName: string <= 120, email?: string <= 320, photoURL?: string <= 2048, createdAt?: timestamp (immutable when preserved) }
+    //   - habits: list (required on create, size <= 200) - habit display names
+    //   - habitConfigs: list (required on create, size <= 200) - [{ id, name, rule }]
+    //   - data: map (required on create, size <= 240) - "YYYY-MM" month buckets of completion flags
+    //   - lockedDays: map (optional, size <= 4000, append-only / immutable existing keys) - "YYYY-MM-DD" -> lock summary
+    //   - settings: map (required on create) - { rpcSyncEnabled?: bool }
+    //   - lastSaved: string | null (optional, <= 64 chars) - ISO 8601 timestamp
+    //   - updatedAt: timestamp | string (optional, <= 64 chars if string) - last update time
+    //
+    // Subcollection: users/{userId}/telemetry
+    // Document ID: {date} (YYYY-MM-DD)
+    // Fields:
+    //   - gamingMinutes: number (optional, 0..10080)
+    //   - focusMinutes: number (optional, 0..10080)
+    //   - otherMinutes: number (optional, 0..10080)
+    //   - apps: map (optional, size <= 300)
+    //   - appCategories: map (optional, size <= 300)
+    //   - logs: list (optional, size <= 200)
+    //   - source: string (optional, <= 64 chars)
+    //   - status: string (optional, <= 32 chars)
+    //   - updatedAt: timestamp | string (optional, <= 64 chars if string)
+    //
+    // Subcollection: users/{userId}/dayLocks (Immutable once created)
+    // Document ID: {date} (YYYY-MM-DD)
+    // Fields (all required on create, immutable forever):
+    //   - date: string (required, matches document ID and ^\d{4}-\d{2}-\d{2}$)
+    //   - lockedAt: timestamp | string (required, <= 64 chars if string)
+    //   - done: number (required, >= 0, <= 500)
+    //   - total: number (required, >= 0, <= 500)
+    //   - remaining: number (required, >= 0, <= 500, done + remaining == total)
+    //   - habitsDone: list (required, size <= 200)
+    //   - autoLocked: bool (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidDateKey(dateStr) {
+      return dateStr is string && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalTimestampOrIso(data, field) {
+      return !(field in data) ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() > 0 && data[field].size() <= 64);
+    }
+
+    function isValidOptionalNonNegNumber(data, field, maxVal) {
+      return !(field in data) ||
+             (data[field] is number && data[field] >= 0 && data[field] <= maxVal);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProfile(profile, userId) {
+      return profile is map &&
+             profile.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt']) &&
+             profile.keys().hasAll(['uid']) &&
+             profile.uid is string &&
+             profile.uid == userId &&
+             (!('displayName' in profile) || (profile.displayName is string && profile.displayName.size() <= 120)) &&
+             (!('email' in profile) || profile.email == null || (profile.email is string && profile.email.size() <= 320)) &&
+             (!('photoURL' in profile) || profile.photoURL == null || (profile.photoURL is string && profile.photoURL.size() <= 2048)) &&
+             (!('createdAt' in profile) || profile.createdAt is timestamp);
+    }
+
+    function isValidSettings(settings) {
+      return settings is map &&
+             settings.keys().hasOnly(['rpcSyncEnabled']) &&
+             (!('rpcSyncEnabled' in settings) || settings.rpcSyncEnabled is bool);
+    }
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+               'profile', 'habits', 'habitConfigs', 'data',
+               'lockedDays', 'settings', 'lastSaved', 'updatedAt'
+             ]) &&
+             (!('profile' in data) || isValidProfile(data.profile, userId)) &&
+             (!('habits' in data) || (data.habits is list && data.habits.size() <= 200)) &&
+             (!('habitConfigs' in data) || (data.habitConfigs is list && data.habitConfigs.size() <= 200)) &&
+             (!('data' in data) || (data.data is map && data.data.size() <= 240)) &&
+             (!('lockedDays' in data) || (data.lockedDays is map && data.lockedDays.size() <= 4000)) &&
+             (!('settings' in data) || isValidSettings(data.settings)) &&
+             (!('lastSaved' in data) || data.lastSaved == null || (data.lastSaved is string && data.lastSaved.size() <= 64)) &&
+             isValidOptionalTimestampOrIso(data, 'updatedAt');
+    }
+
+    function isProfileIntegrityPreserved() {
+      return !('profile' in resource.data) ||
+             !(resource.data.profile is map) ||
+             !('createdAt' in resource.data.profile) ||
+             !('profile' in request.resource.data) ||
+             !(request.resource.data.profile is map) ||
+             !('createdAt' in request.resource.data.profile) ||
+             request.resource.data.profile.createdAt == resource.data.profile.createdAt;
+    }
+
+    function areExistingCoreFieldsPreserved() {
+      return (!('profile' in resource.data) || 'profile' in request.resource.data) &&
+             (!('habits' in resource.data) || 'habits' in request.resource.data) &&
+             (!('habitConfigs' in resource.data) || 'habitConfigs' in request.resource.data) &&
+             (!('data' in resource.data) || 'data' in request.resource.data) &&
+             (!('settings' in resource.data) || 'settings' in request.resource.data);
+    }
+
+    // Existing keys in lockedDays are append-only and immutable once recorded.
+    // Older user docs without lockedDays may initialize it; partial PATCHes that
+    // omit lockedDays preserve resource.data.lockedDays and pass the diff check.
+    function areLockedDaysAppendOnly() {
+      return !(resource.data.keys().hasAll(['lockedDays']) && resource.data.lockedDays is map) ||
+             (request.resource.data.keys().hasAll(['lockedDays']) &&
+              request.resource.data.lockedDays is map &&
+              request.resource.data.lockedDays.diff(resource.data.lockedDays).removedKeys().size() == 0 &&
+              request.resource.data.lockedDays.diff(resource.data.lockedDays).changedKeys().size() == 0);
+    }
+
+    function isValidTelemetry(data) {
+      return hasOnlyAllowedFields([
+               'gamingMinutes', 'focusMinutes', 'otherMinutes',
+               'apps', 'appCategories', 'logs', 'source', 'status', 'updatedAt'
+             ]) &&
+             isValidOptionalNonNegNumber(data, 'gamingMinutes', 10080) &&
+             isValidOptionalNonNegNumber(data, 'focusMinutes', 10080) &&
+             isValidOptionalNonNegNumber(data, 'otherMinutes', 10080) &&
+             (!('apps' in data) || (data.apps is map && data.apps.size() <= 300)) &&
+             (!('appCategories' in data) || (data.appCategories is map && data.appCategories.size() <= 300)) &&
+             (!('logs' in data) || (data.logs is list && data.logs.size() <= 200)) &&
+             (!('source' in data) || (data.source is string && data.source.size() <= 64)) &&
+             (!('status' in data) || (data.status is string && data.status.size() <= 32)) &&
+             isValidOptionalTimestampOrIso(data, 'updatedAt');
+    }
+
+    function isValidDayLock(data, dateId) {
+      return hasOnlyAllowedFields([
+               'lockedAt', 'done', 'total', 'remaining',
+               'habitsDone', 'autoLocked', 'date'
+             ]) &&
+             hasRequiredFields([
+               'lockedAt', 'done', 'total', 'remaining',
+               'habitsDone', 'autoLocked', 'date'
+             ]) &&
+             isValidDateKey(data.date) &&
+             data.date == dateId &&
+             (data.lockedAt is timestamp ||
+              (data.lockedAt is string && data.lockedAt.size() > 0 && data.lockedAt.size() <= 64)) &&
+             data.done is number && data.done >= 0 && data.done <= 500 &&
+             data.total is number && data.total >= 0 && data.total <= 500 &&
+             data.remaining is number && data.remaining >= 0 && data.remaining <= 500 &&
+             data.done + data.remaining == data.total &&
+             data.habitsDone is list && data.habitsDone.size() <= 200 &&
+             data.autoLocked is bool;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                    hasRequiredFields(['profile', 'habits', 'habitConfigs', 'data', 'settings']) &&
+                    isValidUser(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+                    isValidUser(request.resource.data, userId) &&
+                    areExistingCoreFieldsPreserved() &&
+                    isProfileIntegrityPreserved() &&
+                    areLockedDaysAppendOnly();
+
+      // Prevent deleting the user document to wipe lockedDays history
+      allow delete: if false;
+
+      // Daily desktop & gaming telemetry written by Smart-RPC / Habitly desktop
+      // and read/listened to by the authenticated Habitly web app
+      match /telemetry/{date} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+                                isValidDateKey(date) &&
+                                isValidTelemetry(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Immutable per-day lock & frozen snapshot documents
+      // Once created, these documents can never be modified or deleted client-side
+      match /dayLocks/{date} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                      isValidDateKey(date) &&
+                      isValidDayLock(request.resource.data, date);
+        allow update, delete: if false;
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

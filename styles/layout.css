@@ -1,0 +1,285 @@
+.app {
+  display: grid;
+  grid-template-columns: 244px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  background: var(--deep);
+  color: white;
+  padding: 26px 15px;
+  display: flex;
+  flex-direction: column;
+}
+
+.logo {
+  font-size: 22px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 38px;
+}
+
+.mark {
+  width: 35px;
+  height: 35px;
+  border-radius: 12px;
+  background: var(--lime);
+  color: var(--deep);
+  display: grid;
+  place-items: center;
+}
+
+.nav-label {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #90a79b;
+  margin: 0 12px 10px;
+  text-transform: uppercase;
+}
+
+.nav button {
+  border: 0;
+  width: 100%;
+  background: transparent;
+  color: #b6c9bd;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: left;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.nav button.active,
+.nav button:hover {
+  background: #ffffff14;
+  color: #fff;
+}
+
+.icon {
+  width: 20px;
+  text-align: center;
+}
+
+.side-foot {
+  margin-top: auto;
+  padding: 15px;
+  background: #ffffff0d;
+  border-radius: 18px;
+}
+
+.side-foot b {
+  font-size: 13px;
+}
+
+.side-foot p {
+  font-size: 11px;
+  color: #a8bbb0;
+  line-height: 1.5;
+}
+
+.autosave-side {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #b9d8c4;
+  font-size: 11px;
+}
+
+.pulse {
+  width: 7px;
+  height: 7px;
+  background: #9fe3b7;
+  border-radius: 50%;
+  animation: pulse 1.7s infinite;
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.8);
+    opacity: .35;
+  }
+}
+
+.main {
+  max-width: 1480px;
+  width: 100%;
+  margin: auto;
+  padding: 28px 40px 55px;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: .7px;
+}
+
+.top h1 {
+  font-family: "Playfair Display", serif;
+  margin: 4px 0 0;
+  font-size: 31px;
+}
+
+.status {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.save-status {
+  font-size: 11px;
+  color: var(--muted);
+  background: white;
+  border: 1px solid var(--line);
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+
+.avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #d7ead9;
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.page {
+  display: none;
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
+}
+
+.page.active {
+  display: block;
+}
+
+@media (max-width: 1050px) {
+  .app {
+    grid-template-columns: 72px 1fr;
+  }
+
+  .sidebar {
+    padding: 20px 10px;
+  }
+
+  .logo span,
+  .nav button span,
+  .nav-label,
+  .side-foot {
+    display: none;
+  }
+
+  .logo {
+    justify-content: center;
+  }
+
+  .nav button {
+    justify-content: center;
+  }
+
+  .main {
+    padding: 25px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .today-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .app {
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 20;
+    bottom: 0;
+    top: auto;
+    height: 66px;
+    width: 100%;
+    padding: 6px;
+    display: block;
+  }
+
+  .logo {
+    display: none;
+  }
+
+  .nav {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .nav button {
+    width: auto;
+    padding: 10px 17px;
+  }
+
+  .main {
+    padding: 18px 13px 88px;
+  }
+
+  .top h1 {
+    font-size: 25px;
+  }
+
+  .hero {
+    padding: 28px 23px;
+  }
+
+  .hero h2 {
+    font-size: 30px;
+  }
+
+  .month-badge {
+    position: static;
+    display: inline-block;
+    margin-top: 13px;
+  }
+
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dashboard-grid,
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .progress-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .tracker-top {
+    display: block;
+  }
+
+  .controls {
+    margin-top: 15px;
+    flex-wrap: wrap;
+  }
+}

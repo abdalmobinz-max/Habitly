@@ -1,0 +1,108 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller spec for Pure Native PySide6 Habitly Pro v1.0.0 Desktop Executable."""
+
+from PyInstaller.utils.hooks import collect_submodules
+
+hiddenimports = [
+    "win32timezone",
+    "win32com.client",
+    "pythoncom",
+    "pywintypes",
+    "winsdk",
+    "winsdk.windows.media.control",
+    "winsdk.windows.foundation",
+    "uiautomation",
+    "habitly_desktop",
+    "habitly_desktop.firebase_service",
+    "habitly_desktop.main_window",
+    "habitly_desktop.rpc_worker",
+    "habitly_desktop.store",
+    "habitly_desktop.theme",
+    "habitly_desktop.tray",
+    "habitly_desktop.views",
+    "habitly_desktop.views.dashboard_view",
+    "habitly_desktop.views.history_view",
+    "habitly_desktop.views.settings_view",
+    "habitly_desktop.views.tracker_view",
+    "smartrpc",
+    "smartrpc.config",
+    "smartrpc.core",
+    "smartrpc.habitly_bridge",
+    "smartrpc.logging_setup",
+    "smartrpc.paths",
+    "smartrpc.startup",
+]
+hiddenimports += collect_submodules("winsdk")
+
+excludes = [
+    "webview",
+    "pystray",
+    "torch",
+    "torchvision",
+    "torchaudio",
+    "scipy",
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "tkinter",
+    "unittest",
+    "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets",
+    "PySide6.QtWebEngineQuick",
+    "PySide6.QtPdf",
+    "PySide6.QtPdfWidgets",
+    "PySide6.Qt3DCore",
+    "PySide6.Qt3DRender",
+    "PySide6.Qt3DInput",
+    "PySide6.Qt3DLogic",
+    "PySide6.Qt3DAnimation",
+    "PySide6.Qt3DExtras",
+    "PySide6.QtQuick",
+    "PySide6.QtQuickWidgets",
+    "PySide6.QtQml",
+    "PySide6.QtMultimedia",
+    "PySide6.QtCharts",
+    "PySide6.QtDataVisualization",
+    "PySide6.QtGraphs",
+]
+
+a = Analysis(
+    ["desktop_app.py"],
+    pathex=[".", "RPC Assets"],
+    binaries=[],
+    datas=[
+        ("assets/habitly.ico", "assets"),
+        ("assets/habitly.png", "assets"),
+        ("RPC Assets/smartrpc/assets/smartrpc.ico", "smartrpc/assets"),
+        ("RPC Assets/smartrpc/assets/smartrpc.png", "smartrpc/assets"),
+    ],
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=excludes,
+    noarchive=False,
+    optimize=0,
+)
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="Habitly-Pro-v1.0.0",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon="assets/habitly.ico",
+)

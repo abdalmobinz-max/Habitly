@@ -1,0 +1,13 @@
+# Habitly Pro Native PySide6 Desktop App & Smart-RPC Dependencies
+PySide6>=6.7.0
+Pillow>=10.0.0
+pywin32>=306
+psutil>=5.9.0
+requests>=2.31.0
+websockets>=12.0
+uiautomation>=2.0.18
+winsdk>=1.0.0b10
+pyinstaller>=6.0.0
+firebase-admin>=6.5.0
+google-cloud-firestore>=2.16.0
+google-auth>=2.29.0
