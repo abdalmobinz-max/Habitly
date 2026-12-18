@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency release packager for Habitly Pro v1.0.0.
+ * Zero-dependency release packager for Habitly Pro v1.0.1.
  * Uses only Node.js built-ins (fs, path, zlib) to build:
- *   releases/v1.0.0/habitly-pro-v1.0.0-source.zip
+ *   releases/v1.0.1/habitly-pro-v1.0.1-source.zip
  */
 
 import fs from "node:fs";
@@ -12,10 +12,10 @@ import zlib from "node:zlib";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const RELEASE_DIR = path.join(ROOT, "releases", "v1.0.0");
-const OUT_ZIP = path.join(RELEASE_DIR, "habitly-pro-v1.0.0-source.zip");
+const RELEASE_DIR = path.join(ROOT, "releases", "v1.0.1");
+const OUT_ZIP = path.join(RELEASE_DIR, "habitly-pro-v1.0.1-source.zip");
 
-const SETUP_MD = `# Habitly Pro v1.0.0 — Self-Hosting & Smart-RPC Setup Guide
+const SETUP_MD = `# Habitly Pro v1.0.1 — Self-Hosting & Smart-RPC Setup Guide
 
 Follow these steps to deploy your own copy of **Habitly Pro** on GitHub Pages and connect it to **Smart-RPC** for automatic desktop & gaming telemetry.
 
@@ -23,7 +23,7 @@ Follow these steps to deploy your own copy of **Habitly Pro** on GitHub Pages an
 
 ## 1. Unzip the Release Package
 
-Extract \`habitly-pro-v1.0.0-source.zip\` into a new folder or your GitHub repository root.
+Extract \`habitly-pro-v1.0.1-source.zip\` into a new folder or your GitHub repository root.
 
 Included files:
 - \`index.html\`, \`src/\`, \`styles/\` — Modular Habitly Pro web application

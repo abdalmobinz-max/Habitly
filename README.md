@@ -1,17 +1,17 @@
 <div align="center">
 
-# Habitly Pro — Habit & Telemetry Ecosystem (`v1.0.0`)
+# Habitly Pro — Habit & Telemetry Ecosystem (`v1.0.1`)
 
 **Calm Multi-Scale Habit Tracker, Cloud-Locked Daily Accountability & Companion [SmartRPC](https://github.com/abdalmobinz-max/Smart-RPC) Desktop Telemetry**
 
 [![Live App](https://img.shields.io/badge/Live%20Web%20App-GitHub%20Pages-173e2f?style=for-the-badge&logo=githubpages)](https://abdalmobinz-max.github.io/Habitly/)
 ![Platform](https://img.shields.io/badge/Platform-Web%20%2B%20Windows%2010%20%2F%2011-255d46?style=for-the-badge&logo=windows)
-![Release](https://img.shields.io/badge/Release-v1.0.0-255d46?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v1.0.1-255d46?style=for-the-badge)
 ![Desktop](https://img.shields.io/badge/Desktop-PySide6%20(Qt6)-41CD52?style=for-the-badge&logo=qt&logoColor=white)
 ![Backend](https://img.shields.io/badge/Backend-Firebase%20Auth%20%2B%20Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
 ![License](https://img.shields.io/badge/License-MIT-173e2f?style=for-the-badge)
 
-A synchronized **GitHub Pages web application** and **100% native Windows desktop application** backed by Firebase Authentication and Cloud Firestore, paired with its companion desktop daemon [**SmartRPC (`v1.2.0`)**](https://github.com/abdalmobinz-max/Smart-RPC) — logging desktop focus, gaming, and media durations privately even when Discord Rich Presence is turned off.
+A synchronized **GitHub Pages web application** and **100% native Windows desktop application** backed by Firebase Authentication and Cloud Firestore, paired with its companion desktop daemon [**SmartRPC (`v1.2.1`)**](https://github.com/abdalmobinz-max/Smart-RPC) — logging desktop focus, gaming, and media durations privately even when Discord Rich Presence is turned off.
 
 </div>
 
@@ -35,7 +35,7 @@ A synchronized **GitHub Pages web application** and **100% native Windows deskto
 - **Auto-Habit Threshold Rules & Two-Way SmartRPC Sync**:
   - Attach optional rules per habit in Settings (`Focus ≥ Xm` or `Gaming ≤ Xm`) to auto-complete or uncheck today's unlocked habits from live telemetry.
   - Toggle **Sync with Smart-RPC** (`users/{uid}.settings.rpcSyncEnabled`) from Web, Desktop, or [SmartRPC](https://github.com/abdalmobinz-max/Smart-RPC) — changes stay mirrored across all clients.
-- **Pure Native Windows Desktop App (`Habitly-Pro-v1.0.0-Setup.exe`)**:
+- **Pure Native Windows Desktop App (`Habitly-Pro-v1.0.1-Setup.exe`)**:
   - Built in **PySide6 (Qt6)** (`<1s` offline cache startup, universal Google Sign-In, System Tray quick-toggles, and integrated telemetry daemon) — zero browser tabs or localhost webview wrappers.
 
 ---
@@ -45,14 +45,14 @@ A synchronized **GitHub Pages web application** and **100% native Windows deskto
 ### Option 1: Live Web App (GitHub Pages)
 Use Habitly Pro directly in any browser at **[`abdalmobinz-max.github.io/Habitly/`](https://abdalmobinz-max.github.io/Habitly/)**.
 
-### Option 2: Windows Stock Desktop Installer ([`Releases v1.0.0`](https://github.com/abdalmobinz-max/Habitly/releases))
-1. Download and run **`Habitly-Pro-v1.0.0-Setup.exe`** from the [Releases page](https://github.com/abdalmobinz-max/Habitly/releases).
+### Option 2: Windows Stock Desktop Installer ([`Releases v1.0.1`](https://github.com/abdalmobinz-max/Habitly/releases))
+1. Download and run **`Habitly-Pro-v1.0.1-Setup.exe`** from the [Releases page](https://github.com/abdalmobinz-max/Habitly/releases).
 2. Installs cleanly into `%LocalAppData%\Programs\HabitlyPro\HabitlyPro.exe` with Start Menu / Desktop shortcuts, optional Windows auto-start, and standard Add/Remove Programs uninstall support.
 3. Sign in with your **Google** account (universal single sign-in shared with Habitly Web).
-4. *(Companion app)* Grab **`SmartRPC-v1.2.0-Setup.exe`** from [**`abdalmobinz-max/Smart-RPC`**](https://github.com/abdalmobinz-max/Smart-RPC/releases) for standalone Discord Rich Presence + background telemetry.
+4. *(Companion app)* Grab **`SmartRPC-v1.2.1-Setup.exe`** from [**`abdalmobinz-max/Smart-RPC`**](https://github.com/abdalmobinz-max/Smart-RPC/releases) for standalone Discord Rich Presence + background telemetry.
 
 ### Option 3: Self-Host or Build From Source
-1. **Self-Host on GitHub Pages**: Download **`habitly-pro-v1.0.0-source.zip`** from [`releases/v1.0.0/`](./releases/v1.0.0/habitly-pro-v1.0.0-source.zip) (or the [Releases page](https://github.com/abdalmobinz-max/Habitly/releases)) and follow `SETUP.md`:
+1. **Self-Host on GitHub Pages**: Download **`habitly-pro-v1.0.1-source.zip`** from [`releases/v1.0.1/`](./releases/v1.0.1/habitly-pro-v1.0.1-source.zip) (or the [Releases page](https://github.com/abdalmobinz-max/Habitly/releases)) and follow `SETUP.md`:
    - Paste your Firebase Web Config into `src/config/firebase.js` (see [`firebase.config.example.js`](./firebase.config.example.js)).
    - Add your GitHub Pages domain to **Firebase Console → Authentication → Settings → Authorized domains**.
 2. **Rebuild Web Source Package** (`Node.js 18+`, zero dependencies):
@@ -111,13 +111,13 @@ Runtime secrets are **never bundled** into executables or release `.zip` archive
 │   └── views/                        # Native Dashboard, History, Descriptive Tracker & Settings
 ├── desktop_app.py                    # Pure native PySide6 desktop entry point
 ├── assets/                           # Bespoke Habitly Pro forest-green icon (.ico & .png)
-├── installer/HabitlyPro.iss          # Inno Setup 6 Windows installer script (v1.0.0)
+├── installer/HabitlyPro.iss          # Inno Setup 6 Windows installer script (v1.0.1)
 ├── scripts/
 │   ├── build-release.mjs             # Zero-dependency release zip builder
 │   └── generate_icon.py              # Multi-resolution icon generator
-├── HabitlyPro.spec                   # PyInstaller spec -> dist/Habitly-Pro-v1.0.0.exe
-├── build_exe.ps1                     # Compiles EXE + Habitly-Pro-v1.0.0-Setup.exe & cleans build/dist
-├── releases/v1.0.0/                  # Self-hostable source archive (habitly-pro-v1.0.0-source.zip)
+├── HabitlyPro.spec                   # PyInstaller spec -> dist/Habitly-Pro-v1.0.1.exe
+├── build_exe.ps1                     # Compiles EXE + Habitly-Pro-v1.0.1-Setup.exe & cleans build/dist
+├── releases/v1.0.1/                  # Self-hostable source archive (habitly-pro-v1.0.1-source.zip)
 ├── firebase.config.example.js        # Blank Firebase Web Config template
 ├── firestore.rules                   # Hardened Firestore Security Rules (including dayLocks)
 └── LICENSE                           # MIT License
