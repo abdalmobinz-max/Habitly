@@ -163,6 +163,11 @@ class CloudTaskThread(QThread):
             except Exception:
                 tel = None
             self.history_telemetry_loaded.emit(date_str, tel)
+        elif self.mode == "push_sync":
+            try:
+                self.svc.push_rpc_sync_setting(bool(self.payload))
+            except Exception:
+                pass
         elif self.mode == "google_signin":
             cid, csec = self.payload
             try:
@@ -184,6 +189,8 @@ class HabitlyMainWindow(QMainWindow):
 
         self.config_path = resolve_external_config_path()
         self.config = AppConfig.load(str(self.config_path))
+        self._config_mtime = self._read_config_mtime()
+        self._autosave_ticks = 0
 
         self.firebase_svc = FirebaseNativeService()
         uid = self.firebase_svc.uid or self.config.habitly_uid
@@ -221,11 +228,17 @@ class HabitlyMainWindow(QMainWindow):
         self.rpc_worker.telemetry_flushed.connect(self._on_telemetry_flushed)
         self.rpc_worker.start()
 
+        # Keep local SmartRPC settings aligned with startup config before cloud refresh
+        if not self.config.habitly_telemetry_enabled:
+            self.store.state.setdefault("settings", {})["rpcSyncEnabled"] = False
+
         # Merge any locally persisted SmartRPC multi-day telemetry immediately
         local_history = self.rpc_worker.get_all_history_snapshots()
         for ds, snap in local_history.items():
             self._merge_day_telemetry(ds, snap)
         self.store.today_telemetry = self.store.telemetry_by_date.get(HabitlyStore.today_date_key())
+        if self.store.today_telemetry is not None and not self.config.habitly_telemetry_enabled:
+            self.store.today_telemetry["status"] = "paused"
 
         self.show_watcher = ShowWindowWatcher()
         self.show_watcher.show_requested.connect(self.bring_to_front)
@@ -411,6 +424,41 @@ class HabitlyMainWindow(QMainWindow):
         elif index == 3:
             self.settings_view.refresh()
 
+    def _read_config_mtime(self) -> float:
+        try:
+            return float(os.path.getmtime(self.config_path))
+        except OSError:
+            return 0.0
+
+    def _reload_external_config_if_changed(self) -> bool:
+        """Detect changes written to rpc_config.json by standalone SmartRPC and apply immediately."""
+        cur_mtime = self._read_config_mtime()
+        if cur_mtime <= 0.0 or cur_mtime == self._config_mtime:
+            return False
+        self._config_mtime = cur_mtime
+        reloaded = AppConfig.load(str(self.config_path))
+        changed_telemetry = reloaded.habitly_telemetry_enabled != self.config.habitly_telemetry_enabled
+        changed_discord = reloaded.discord_rpc_enabled != self.config.discord_rpc_enabled
+        changed_sync = reloaded.sync_remote_setting != self.config.sync_remote_setting
+        if not (changed_telemetry or changed_discord or changed_sync):
+            return False
+        self.config.habitly_telemetry_enabled = reloaded.habitly_telemetry_enabled
+        self.config.discord_rpc_enabled = reloaded.discord_rpc_enabled
+        self.config.sync_remote_setting = reloaded.sync_remote_setting
+        self.config.habitly_uid = reloaded.habitly_uid
+        self.config.habitly_service_account_path = reloaded.habitly_service_account_path
+        self.config.habitly_flush_interval = reloaded.habitly_flush_interval
+        self.store.state.setdefault("settings", {})["rpcSyncEnabled"] = bool(self.config.habitly_telemetry_enabled)
+        today_key = HabitlyStore.today_date_key()
+        if today_key in self.store.telemetry_by_date:
+            self.store.telemetry_by_date[today_key]["status"] = "online" if self.config.habitly_telemetry_enabled else "paused"
+            self.store.today_telemetry = self.store.telemetry_by_date[today_key]
+        self.tray.sync_toggles(self.config.discord_rpc_enabled, self.config.habitly_telemetry_enabled)
+        self.rpc_worker.refresh()
+        self.settings_view.refresh()
+        self.dashboard_view.refresh_telemetry_only(getattr(self, "_latest_rpc_state", None))
+        return True
+
     def _merge_day_telemetry(self, date_str: str, incoming: dict | None) -> None:
         if not incoming:
             return
@@ -422,6 +470,7 @@ class HabitlyMainWindow(QMainWindow):
         app_cats = dict(cur.get("appCategories") or {})
         app_cats.update(incoming.get("appCategories") or {})
         logs = incoming.get("logs") if incoming.get("logs") else (cur.get("logs") or [])
+        status_val = str(incoming.get("status") or cur.get("status") or "")
         self.store.telemetry_by_date[date_str] = {
             "gamingMinutes": round(max(float(cur.get("gamingMinutes") or 0.0), float(incoming.get("gamingMinutes") or 0.0)), 2),
             "focusMinutes": round(max(float(cur.get("focusMinutes") or 0.0), float(incoming.get("focusMinutes") or 0.0)), 2),
@@ -430,6 +479,7 @@ class HabitlyMainWindow(QMainWindow):
             "appCategories": app_cats,
             "logs": list(logs),
             "source": incoming.get("source") or cur.get("source") or "smart-rpc",
+            "status": status_val,
         }
 
     # ------------------------------------------------------------------ Refresh & Sync
@@ -455,6 +505,8 @@ class HabitlyMainWindow(QMainWindow):
         self._save_pill.setText("● Changes waiting to sync" if self.firebase_svc.is_cloud_signed_in else "● Saved locally")
 
     def _autosave_tick(self) -> None:
+        self._autosave_ticks += 1
+        self._reload_external_config_if_changed()
         today_key = HabitlyStore.today_date_key()
         if today_key != self._last_active_date:
             self._last_active_date = today_key
@@ -476,10 +528,13 @@ class HabitlyMainWindow(QMainWindow):
             if (
                 merged_tel
                 and self.config.habitly_telemetry_enabled
+                and self.store.state.get("settings", {}).get("rpcSyncEnabled", True)
                 and self.firebase_svc.is_cloud_signed_in
             ):
                 task = CloudTaskThread(self.firebase_svc, "save_telemetry", (today_key, merged_tel))
                 self._run_task(task)
+            elif (self._autosave_ticks % 2 == 0) and self.firebase_svc.is_cloud_signed_in:
+                self._trigger_cloud_load()
             return
         if not self.firebase_svc.is_cloud_signed_in:
             self.store.dirty = False
@@ -532,12 +587,18 @@ class HabitlyMainWindow(QMainWindow):
                 if remote_sync != self.config.habitly_telemetry_enabled:
                     self.config.habitly_telemetry_enabled = remote_sync
                     self.config.save(str(self.config_path))
+                    self._config_mtime = self._read_config_mtime()
                     self.rpc_worker.refresh()
         if today_tel:
             today_key = HabitlyStore.today_date_key()
             self._merge_day_telemetry(today_key, today_tel)
             self.store.today_telemetry = self.store.telemetry_by_date.get(today_key)
-            self.store.apply_today_telemetry_rules()
+            if (
+                self.config.habitly_telemetry_enabled
+                and self.store.state.get("settings", {}).get("rpcSyncEnabled", True)
+                and str(today_tel.get("status") or "").lower() not in ("paused", "offline")
+            ):
+                self.store.apply_today_telemetry_rules()
         self.firebase_svc.save_local_cache(self.store.state, self.store.telemetry_by_date)
         self._save_pill.setText("● Cloud synced" if self.firebase_svc.is_cloud_signed_in else "● Saved locally")
         self._side_save_lbl.setText("● Cloud synced")
@@ -629,8 +690,16 @@ class HabitlyMainWindow(QMainWindow):
 
     def _on_toggles_changed(self) -> None:
         self.config.save(str(self.config_path))
+        self._config_mtime = self._read_config_mtime()
+        self.store.state.setdefault("settings", {})["rpcSyncEnabled"] = bool(self.config.habitly_telemetry_enabled)
+        today_key = HabitlyStore.today_date_key()
+        if today_key in self.store.telemetry_by_date:
+            self.store.telemetry_by_date[today_key]["status"] = "online" if self.config.habitly_telemetry_enabled else "paused"
+            self.store.today_telemetry = self.store.telemetry_by_date[today_key]
         self.tray.sync_toggles(self.config.discord_rpc_enabled, self.config.habitly_telemetry_enabled)
         self.rpc_worker.push_habitly_sync(self.config.habitly_telemetry_enabled)
+        if self.firebase_svc.is_cloud_signed_in:
+            self._run_task(CloudTaskThread(self.firebase_svc, "push_sync", self.config.habitly_telemetry_enabled))
         self.rpc_worker.refresh()
         self.dashboard_view.refresh_telemetry_only(getattr(self, "_latest_rpc_state", None))
 
@@ -647,6 +716,7 @@ class HabitlyMainWindow(QMainWindow):
 
     def _on_rpc_settings_saved(self) -> None:
         self.config.save(str(self.config_path))
+        self._config_mtime = self._read_config_mtime()
         sa_path = resolve_external_sa_path(self.config.habitly_service_account_path)
         if self.config.habitly_uid and os.path.exists(sa_path):
             self.firebase_svc.configure_service_account(self.config.habitly_uid, sa_path)
@@ -657,18 +727,35 @@ class HabitlyMainWindow(QMainWindow):
             return
         self.config.habitly_telemetry_enabled = bool(enabled)
         self.config.save(str(self.config_path))
+        self._config_mtime = self._read_config_mtime()
         self.store.state["settings"]["rpcSyncEnabled"] = bool(enabled)
+        today_key = HabitlyStore.today_date_key()
+        if today_key in self.store.telemetry_by_date:
+            self.store.telemetry_by_date[today_key]["status"] = "online" if enabled else "paused"
+            self.store.today_telemetry = self.store.telemetry_by_date[today_key]
         self.tray.sync_toggles(self.config.discord_rpc_enabled, self.config.habitly_telemetry_enabled)
         self.settings_view.refresh()
         self.dashboard_view.refresh_telemetry_only(getattr(self, "_latest_rpc_state", None))
 
     def _on_rpc_state(self, state: dict) -> None:
+        self._reload_external_config_if_changed()
         self._latest_rpc_state = state
-        live_snap = self.rpc_worker.get_live_snapshot()
-        self.store.live_telemetry = live_snap
+        telemetry_on = bool(
+            self.config.habitly_telemetry_enabled
+            and state.get("habitly_telemetry_enabled", True)
+            and self.store.state.get("settings", {}).get("rpcSyncEnabled", True)
+        )
         today_key = HabitlyStore.today_date_key()
-        self._merge_day_telemetry(today_key, live_snap)
-        changed = self.store.apply_today_telemetry_rules()
+        changed = 0
+        if telemetry_on:
+            live_snap = self.rpc_worker.get_live_snapshot()
+            live_snap["status"] = "online"
+            self.store.live_telemetry = live_snap
+            self._merge_day_telemetry(today_key, live_snap)
+            changed = self.store.apply_today_telemetry_rules()
+        elif today_key in self.store.telemetry_by_date:
+            self.store.telemetry_by_date[today_key]["status"] = "paused"
+            self.store.today_telemetry = self.store.telemetry_by_date[today_key]
         if changed:
             self._mark_dirty_and_cache()
             if self._pages.currentIndex() == 0:

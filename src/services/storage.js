@@ -32,6 +32,7 @@ function normalizeTelemetryDoc(snap) {
     appCategories: raw.appCategories && typeof raw.appCategories === "object" ? raw.appCategories : {},
     logs: Array.isArray(raw.logs) ? raw.logs : [],
     source: raw.source || "smart-rpc",
+    status: String(raw.status || ""),
     updatedAt: raw.updatedAt || null
   };
 }

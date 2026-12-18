@@ -39,11 +39,12 @@ export function renderTelemetryCard() {
 
   const syncEnabled = store.state.settings?.rpcSyncEnabled !== false;
   const tel = store.todayTelemetry;
+  const telStatus = String(tel?.status || "").toLowerCase();
 
-  if (!syncEnabled) {
+  if (!syncEnabled || telStatus === "paused" || telStatus === "offline") {
     pill.textContent = "Sync Paused";
     pill.className = "telemetry-pill paused";
-    if (subEl) subEl.textContent = "Smart-RPC sync is toggled off in Settings.";
+    if (subEl) subEl.textContent = "Smart-RPC telemetry sync is paused in Settings or SmartRPC.";
   } else if (tel) {
     pill.textContent = "● Live • Connected";
     pill.className = "telemetry-pill live";

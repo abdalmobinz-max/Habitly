@@ -606,6 +606,28 @@ class FirebaseNativeService:
             {"fields": {"settings": _to_fs_value({"rpcSyncEnabled": bool(enabled)})}},
             headers={"Authorization": f"Bearer {token}"},
         )
+        # Also mirror status onto today's telemetry doc so listeners flip immediately
+        try:
+            today_key = datetime.now().strftime("%Y-%m-%d")
+            now_iso = datetime.now(timezone.utc).isoformat()
+            tel_url = (
+                f"{self._doc_url('users', self.uid, 'telemetry', today_key)}"
+                "?updateMask.fieldPaths=status&updateMask.fieldPaths=source&updateMask.fieldPaths=updatedAt"
+            )
+            self._http_json(
+                "PATCH",
+                tel_url,
+                {
+                    "fields": {
+                        "status": _to_fs_value("online" if enabled else "paused"),
+                        "source": _to_fs_value("smart-rpc"),
+                        "updatedAt": {"timestampValue": now_iso},
+                    }
+                },
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        except Exception:
+            pass
         return True
 
     def load_telemetry(self, date_str: str) -> dict[str, Any] | None:
@@ -630,9 +652,10 @@ class FirebaseNativeService:
             "appCategories": dict(data.get("appCategories") or {}) if isinstance(data.get("appCategories"), dict) else {},
             "logs": list(data.get("logs") or []) if isinstance(data.get("logs"), list) else [],
             "source": str(data.get("source") or "smart-rpc"),
+            "status": str(data.get("status") or ""),
         }
 
-    def save_telemetry_snapshot(self, date_str: str, tel: dict[str, Any]) -> bool:
+    def save_telemetry_snapshot(self, date_str: str, tel: dict[str, Any], status: str = "online") -> bool:
         """Persist whole-day telemetry directly to Firestore via user's auth token."""
         if not self.uid or not tel:
             return False
@@ -649,7 +672,7 @@ class FirebaseNativeService:
             "appCategories": _to_fs_value(tel.get("appCategories") or {}),
             "logs": _to_fs_value(logs_trimmed),
             "source": _to_fs_value("smart-rpc"),
-            "status": _to_fs_value("online"),
+            "status": _to_fs_value(status if status in {"online", "paused", "offline"} else "online"),
             "updatedAt": {"timestampValue": now_iso},
         }
         masks = "&".join(

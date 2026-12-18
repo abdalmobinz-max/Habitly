@@ -522,9 +522,13 @@ class DashboardView(QScrollArea):
         self._render_day_details(self.store.selected_history_day)
 
     def refresh_telemetry_only(self, rpc_state: dict | None = None) -> None:
-        sync_enabled = self.store.state.get("settings", {}).get("rpcSyncEnabled", True)
+        cloud_sync = self.store.state.get("settings", {}).get("rpcSyncEnabled", True)
+        worker_sync = (rpc_state or {}).get("habitly_telemetry_enabled", True)
+        sync_enabled = bool(cloud_sync and worker_sync)
         tel = self.store.merged_today_telemetry()
-        if not sync_enabled:
+        tel_status = str((tel or {}).get("status") or "").lower()
+        is_paused = (not sync_enabled) or (tel_status in ("paused", "offline"))
+        if is_paused:
             self._tel_pill.setText("Sync Paused")
             self._tel_pill.setProperty("state", "paused")
         elif tel:
@@ -559,7 +563,9 @@ class DashboardView(QScrollArea):
                 pct = min(100, round((mins / max_app) * 100))
                 self._tel_apps_layout.addWidget(self._make_progress_row(name, pct, _format_mins(mins)))
 
-        if rpc_state:
+        if is_paused:
+            self._tel_live_fg.setText("Telemetry sync paused — enable 'Sync Telemetry to Habitly' in Settings or SmartRPC to resume.")
+        elif rpc_state:
             fg_exe = rpc_state.get("foreground_exe") or "Idle"
             hab = rpc_state.get("habitly_status") or {}
             cur_app = hab.get("current_app") or fg_exe
