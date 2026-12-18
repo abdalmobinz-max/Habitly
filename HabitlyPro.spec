@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Pure Native PySide6 Habitly Pro v1.1.0 Desktop Executable."""
+"""PyInstaller spec for Pure Native PySide6 Habitly Pro v1.2.0 Desktop Executable."""
 
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -25,6 +25,7 @@ hiddenimports = [
     "habitly_desktop.views.settings_view",
     "habitly_desktop.views.tracker_view",
     "smartrpc",
+    "smartrpc.browser_bridge",
     "smartrpc.config",
     "smartrpc.core",
     "smartrpc.habitly_auth",
@@ -94,7 +95,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Habitly-Pro-v1.1.0",
+    name="Habitly-Pro-v1.2.0",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

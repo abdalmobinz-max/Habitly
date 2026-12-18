@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
+import urllib.request
 
+import psutil
 from PySide6.QtCore import QThread, Signal
 
 _ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -17,10 +21,86 @@ if _RPC_ASSETS_DIR.is_dir() and str(_RPC_ASSETS_DIR) not in sys.path:
     sys.path.insert(0, str(_RPC_ASSETS_DIR))
 
 from habitly_desktop.firebase_service import get_app_data_dir
+from smartrpc import LEGACY_MUTEX_NAME, MUTEX_NAME
 from smartrpc.config import AppConfig
 from smartrpc.core import PresenceManager
 from smartrpc.habitly_bridge import HabitlyTelemetryBridge
 from smartrpc.paths import get_app_data_dir as get_smartrpc_data_dir
+
+_SMARTRPC_DETECT_LOCK = threading.Lock()
+_SMARTRPC_DETECT_CACHE: tuple[float, bool] = (0.0, False)
+
+
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _check_smartrpc_health_endpoint(bridge_port: int) -> bool:
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{int(bridge_port)}/health",
+            method="GET",
+        )
+        with _NO_PROXY_OPENER.open(req, timeout=0.25) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return False
+            data = json.loads(resp.read(2048).decode("utf-8", errors="replace"))
+            return isinstance(data, dict) and (data.get("ok") is True or data.get("status") == "ok")
+    except Exception:
+        return False
+
+
+def _check_smartrpc_mutex() -> bool:
+    try:
+        import win32api
+        import win32event
+
+        for name in (MUTEX_NAME, LEGACY_MUTEX_NAME):
+            try:
+                handle = win32event.OpenMutex(0x00100000, False, name)
+            except Exception:
+                handle = None
+            if handle:
+                try:
+                    win32api.CloseHandle(handle)
+                except Exception:
+                    pass
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _check_smartrpc_process() -> bool:
+    try:
+        my_pid = os.getpid()
+        for proc in psutil.process_iter(["pid", "name"]):
+            if proc.info.get("pid") == my_pid:
+                continue
+            low = str(proc.info.get("name") or "").strip().lower()
+            if low == "smartrpc.exe" or low.startswith("smartrpc-"):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def is_standalone_smartrpc_running(bridge_port: int = 6465, *, cache_ttl: float = 2.0) -> bool:
+    """Return True whenever standalone SmartRPC.exe (or its /health bridge) is active."""
+    global _SMARTRPC_DETECT_CACHE
+    now = time.monotonic()
+    with _SMARTRPC_DETECT_LOCK:
+        cached_at, cached_val = _SMARTRPC_DETECT_CACHE
+        if cache_ttl > 0 and (now - cached_at) < cache_ttl:
+            return cached_val
+
+    active = (
+        _check_smartrpc_mutex()
+        or _check_smartrpc_process()
+        or _check_smartrpc_health_endpoint(bridge_port)
+    )
+    with _SMARTRPC_DETECT_LOCK:
+        _SMARTRPC_DETECT_CACHE = (time.monotonic(), active)
+    return active
 
 
 def resolve_smartrpc_config_path() -> Path:
@@ -110,6 +190,10 @@ class NativeRpcWorker(QThread):
             config=self.config,
             dry_run=self.dry_run,
             once=False,
+            enable_browser_bridge=False,
+            yield_discord_ipc_when=lambda: is_standalone_smartrpc_running(
+                getattr(self.config, "browser_bridge_port", 6465)
+            ),
             on_state=self._handle_state,
             on_habitly_sync_changed=self.habitly_sync_changed.emit,
             habitly_bridge=bridge,
