@@ -20,10 +20,16 @@ from habitly_desktop.firebase_service import get_app_data_dir
 from smartrpc.config import AppConfig
 from smartrpc.core import PresenceManager
 from smartrpc.habitly_bridge import HabitlyTelemetryBridge
+from smartrpc.paths import get_app_data_dir as get_smartrpc_data_dir
+
+
+def resolve_smartrpc_config_path() -> Path:
+    """Return standalone SmartRPC's %APPDATA%\\SmartRPC\\rpc_config.json path."""
+    return Path(get_smartrpc_data_dir()) / "rpc_config.json"
 
 
 def resolve_external_config_path() -> Path:
-    """Resolve rpc_config.json externally beside .exe or in %APPDATA%\\HabitlyPro."""
+    """Resolve rpc_config.json externally beside .exe, in SmartRPC AppData, or HabitlyPro AppData."""
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         exe_cfg = exe_dir / "rpc_config.json"
@@ -33,6 +39,9 @@ def resolve_external_config_path() -> Path:
         local_cfg = _RPC_ASSETS_DIR / "rpc_config.json"
         if local_cfg.exists():
             return local_cfg
+    sr_cfg = resolve_smartrpc_config_path()
+    if sr_cfg.exists():
+        return sr_cfg
     base = Path(os.environ.get("APPDATA") or Path.home()) / "HabitlyPro"
     try:
         base.mkdir(parents=True, exist_ok=True)

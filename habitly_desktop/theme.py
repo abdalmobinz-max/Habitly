@@ -201,8 +201,9 @@ QLabel#TelemetryPill[state="live"] {
 }
 
 QLabel#TelemetryPill[state="paused"] {
-    background-color: #f5dce8;
-    color: #7c2d4b;
+    background-color: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #ef4444;
 }
 
 QPushButton#PrimaryBtn {

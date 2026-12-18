@@ -29,6 +29,15 @@ _RPC_ASSETS_DIR = _ROOT_DIR / "RPC Assets"
 if _RPC_ASSETS_DIR.is_dir() and str(_RPC_ASSETS_DIR) not in sys.path:
     sys.path.insert(0, str(_RPC_ASSETS_DIR))
 
+from smartrpc.habitly_auth import (
+    clear_shared_session,
+    get_session_mtime,
+    get_shared_session_path,
+    load_shared_session,
+    refresh_session_token,
+    save_shared_session,
+    sign_in_with_google as _shared_google_signin,
+)
 from smartrpc.habitly_bridge import HabitlyTelemetryBridge
 
 logger = logging.getLogger(APP_TITLE)
@@ -125,7 +134,7 @@ class FirebaseNativeService:
         self.api_key = api_key
         self.project_id = project_id
         self.data_dir = get_app_data_dir()
-        self.session_path = self.data_dir / "session.json"
+        self.session_path = Path(get_shared_session_path())
         self.cache_path = self.data_dir / "habitly_cache.json"
         self.oauth_path = self.data_dir / "oauth_config.json"
         self._lock = threading.Lock()
@@ -174,30 +183,27 @@ class FirebaseNativeService:
 
     # ------------------------------------------------------------------ Local Cache & Session
     def _load_session(self) -> dict[str, Any]:
-        try:
-            if self.session_path.exists():
-                with open(self.session_path, "r", encoding="utf-8") as f:
-                    raw = json.load(f)
-                if isinstance(raw, dict):
-                    return raw
-        except Exception:
-            pass
-        return {}
+        return load_shared_session()
+
+    def reload_shared_session(self) -> tuple[bool, str, str]:
+        """Reload shared Google session if updated externally (e.g. by SmartRPC)."""
+        old_uid = self.uid
+        old_tok = str(self.session.get("refreshToken") or self.session.get("idToken") or "")
+        fresh = load_shared_session()
+        new_uid = str(fresh.get("uid") or "").strip()
+        new_tok = str(fresh.get("refreshToken") or fresh.get("idToken") or "")
+        if not fresh and self.session.get("authMode") == "service_account":
+            return False, old_uid, old_uid
+        changed = (new_uid != old_uid) or (new_tok != old_tok)
+        self.session = fresh
+        return changed, old_uid, new_uid
 
     def save_session(self, session_data: dict[str, Any]) -> None:
-        self.session = dict(session_data)
-        try:
-            _atomic_write_json(self.session_path, self.session)
-        except Exception as exc:
-            logger.warning("Could not save session: %s", exc)
+        self.session = save_shared_session(session_data)
 
     def clear_session(self) -> None:
         self.session = {}
-        try:
-            if self.session_path.exists():
-                self.session_path.unlink()
-        except Exception:
-            pass
+        clear_shared_session()
 
     def load_local_cache(self) -> dict[str, Any]:
         try:
@@ -272,185 +278,18 @@ class FirebaseNativeService:
         client_secret: str | None = None,
         timeout_sec: int = 120,
     ) -> dict[str, Any]:
-        """Run Google OAuth via Firebase createAuthUri (automatic) or custom PKCE Client ID."""
+        """Run shared Google OAuth flow and persist common ecosystem session."""
         cid = (client_id if client_id is not None else self.oauth_config.get("client_id", "")).strip()
         csec = (client_secret if client_secret is not None else self.oauth_config.get("client_secret", "")).strip()
-
-        result_box: dict[str, str] = {}
-        done_evt = threading.Event()
-
-        class _OAuthCallbackHandler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
-                parsed = urllib.parse.urlparse(self.path)
-                if parsed.path != "/callback":
-                    self.send_response(404)
-                    self.end_headers()
-                    return
-                qs = urllib.parse.parse_qs(parsed.query)
-                result_box["full_path"] = self.path
-                if "error" in qs:
-                    result_box["error"] = qs["error"][0]
-                elif "code" in qs:
-                    result_box["code"] = qs["code"][0]
-                    result_box["state"] = (qs.get("state") or [""])[0]
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.end_headers()
-                html = (
-                    "<html><body style='font-family:Segoe UI,sans-serif;background:#173e2f;color:#dff2b4;"
-                    "display:grid;place-items:center;height:100vh;margin:0'>"
-                    "<div style='text-align:center'><h2>Signed in to Habitly Pro</h2>"
-                    "<p style='color:#c7ded0'>You can close this tab and return to the Habitly Pro desktop app.</p>"
-                    "</div></body></html>"
-                )
-                self.wfile.write(html.encode("utf-8"))
-                done_evt.set()
-
-            def log_message(self, format: str, *args) -> None:  # noqa: A003
-                return
-
-        server = None
-        bound_port = None
-        for port in (48921, 48922, 48923, 0):
-            try:
-                server = HTTPServer(("127.0.0.1", port), _OAuthCallbackHandler)
-                bound_port = server.server_address[1]
-                break
-            except OSError:
-                continue
-        if server is None or bound_port is None:
-            raise RuntimeError("Could not bind local OAuth callback port.")
-
-        redirect_uri = f"http://127.0.0.1:{bound_port}/callback"
-        use_firebase_relay = not bool(cid)
-        session_id = ""
-        code_verifier = ""
-        expected_state = ""
-
-        if use_firebase_relay:
-            # Automatically obtain Google OAuth URL from Firebase project (no manual Client ID needed)
-            create_url = f"https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key={urllib.parse.quote(self.api_key)}"
-            auth_info = self._http_json(
-                "POST",
-                create_url,
-                {
-                    "continueUri": redirect_uri,
-                    "providerId": "google.com",
-                    "authFlowType": "CODE_FLOW",
-                },
-            )
-            auth_url = auth_info.get("authUri")
-            session_id = str(auth_info.get("sessionId") or "")
-            if not auth_url:
-                raise RuntimeError(
-                    "Google Sign-In is not enabled in Firebase Console (Authentication → Sign-in method → Google)."
-                )
-        else:
-            code_verifier = secrets.token_urlsafe(64)
-            digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
-            code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-            expected_state = secrets.token_urlsafe(24)
-            auth_url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(
-                {
-                    "client_id": cid,
-                    "redirect_uri": redirect_uri,
-                    "response_type": "code",
-                    "scope": "openid email profile",
-                    "code_challenge": code_challenge,
-                    "code_challenge_method": "S256",
-                    "state": expected_state,
-                    "prompt": "select_account",
-                }
-            )
-
-        def _serve() -> None:
-            while not done_evt.is_set():
-                server.handle_request()
-
-        server.timeout = 1.0
-        srv_thread = threading.Thread(target=_serve, daemon=True)
-        srv_thread.start()
-        try:
-            webbrowser.open(auth_url)
-            if not done_evt.wait(timeout=timeout_sec):
-                raise RuntimeError("Google sign-in timed out. Please try again.")
-        finally:
-            done_evt.set()
-            try:
-                server.server_close()
-            except Exception:
-                pass
-
-        if "error" in result_box:
-            raise RuntimeError(f"Google OAuth error: {result_box['error']}")
-
-        idp_url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={urllib.parse.quote(self.api_key)}"
-        if use_firebase_relay:
-            full_callback_url = f"http://127.0.0.1:{bound_port}{result_box.get('full_path', '/callback')}"
-            fb_resp = self._http_json(
-                "POST",
-                idp_url,
-                {
-                    "requestUri": full_callback_url,
-                    "sessionId": session_id,
-                    "returnIdpCredential": True,
-                    "returnSecureToken": True,
-                },
-            )
-        else:
-            if result_box.get("state") != expected_state or not result_box.get("code"):
-                raise RuntimeError("Invalid OAuth state or missing authorization code.")
-
-            token_params = {
-                "client_id": cid,
-                "code": result_box["code"],
-                "code_verifier": code_verifier,
-                "grant_type": "authorization_code",
-                "redirect_uri": redirect_uri,
-            }
-            if csec:
-                token_params["client_secret"] = csec
-
-            tok_req = urllib.request.Request(
-                "https://oauth2.googleapis.com/token",
-                data=urllib.parse.urlencode(token_params).encode("utf-8"),
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(tok_req, timeout=15) as resp:
-                    tok_data = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="replace")
-                raise RuntimeError(f"Google token exchange failed ({exc.code}): {detail[:240]}") from exc
-
-            google_id_token = tok_data.get("id_token")
-            if not google_id_token:
-                raise RuntimeError("Google OAuth response missing id_token.")
-
-            fb_resp = self._http_json(
-                "POST",
-                idp_url,
-                {
-                    "postBody": f"id_token={urllib.parse.quote(google_id_token)}&providerId=google.com",
-                    "requestUri": redirect_uri,
-                    "returnIdpCredential": True,
-                    "returnSecureToken": True,
-                },
-            )
-
-        expires_in = float(fb_resp.get("expiresIn") or 3600)
-        session = {
-            "uid": fb_resp["localId"],
-            "email": fb_resp.get("email", ""),
-            "displayName": fb_resp.get("displayName") or fb_resp.get("email", "Habitly user").split("@")[0],
-            "photoURL": fb_resp.get("photoUrl", ""),
-            "idToken": fb_resp["idToken"],
-            "refreshToken": fb_resp["refreshToken"],
-            "expiresAt": time.time() + expires_in,
-            "authMode": "google",
-        }
-        self.save_session(session)
+        session = _shared_google_signin(
+            api_key=self.api_key,
+            project_id=self.project_id,
+            client_id=cid,
+            client_secret=csec,
+            app_label="Habitly Ecosystem",
+            timeout_sec=timeout_sec,
+        )
+        self.session = session
         return session
 
     def _get_auth_token(self) -> str | None:
@@ -459,28 +298,15 @@ class FirebaseNativeService:
                 return self._sa_bridge._get_rest_token()
             except Exception:
                 pass
-        id_tok = self.session.get("idToken")
-        exp = float(self.session.get("expiresAt") or 0)
-        if id_tok and time.time() < (exp - 60):
-            return str(id_tok)
-        refresh = self.session.get("refreshToken")
-        if not refresh:
+        if not self.session:
+            return None
+        try:
+            tok = refresh_session_token(self.session, api_key=self.api_key)
+            self.session = load_shared_session() or self.session
+            return tok
+        except Exception:
+            id_tok = self.session.get("idToken")
             return str(id_tok) if id_tok else None
-        url = f"https://securetoken.googleapis.com/v1/token?key={urllib.parse.quote(self.api_key)}"
-        body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh}).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        self.session["idToken"] = data["id_token"]
-        self.session["refreshToken"] = data.get("refresh_token", refresh)
-        self.session["expiresAt"] = time.time() + float(data.get("expires_in") or 3600)
-        self.save_session(self.session)
-        return str(self.session["idToken"])
 
     def _active_project_id(self) -> str:
         if self._sa_bridge and self._sa_bridge._project_id:

@@ -28,7 +28,13 @@ from PySide6.QtWidgets import (
 
 from habitly_desktop import APP_TITLE, APP_VERSION, SHOW_EVENT_NAME
 from habitly_desktop.firebase_service import FirebaseNativeService
-from habitly_desktop.rpc_worker import NativeRpcWorker, resolve_external_config_path, resolve_external_sa_path
+from smartrpc.habitly_auth import get_session_mtime
+from habitly_desktop.rpc_worker import (
+    NativeRpcWorker,
+    resolve_external_config_path,
+    resolve_external_sa_path,
+    resolve_smartrpc_config_path,
+)
 from habitly_desktop.store import HabitlyStore, create_default_state
 from habitly_desktop.theme import HABITLY_QSS
 from habitly_desktop.tray import HabitlyTray
@@ -188,8 +194,23 @@ class HabitlyMainWindow(QMainWindow):
         self._active_tasks: list[CloudTaskThread] = []
 
         self.config_path = resolve_external_config_path()
+        self.smartrpc_config_path = resolve_smartrpc_config_path()
         self.config = AppConfig.load(str(self.config_path))
-        self._config_mtime = self._read_config_mtime()
+        self._config_mtime = self._read_config_mtime(self.config_path)
+        self._smartrpc_config_mtime = self._read_config_mtime(self.smartrpc_config_path)
+        self._session_mtime = get_session_mtime()
+        # If standalone SmartRPC config is newer on startup, adopt its toggle states
+        if (
+            self.smartrpc_config_path.exists()
+            and self.smartrpc_config_path.resolve() != self.config_path.resolve()
+            and self._smartrpc_config_mtime > self._config_mtime
+        ):
+            sr_cfg = AppConfig.load(str(self.smartrpc_config_path))
+            self.config.habitly_telemetry_enabled = sr_cfg.habitly_telemetry_enabled
+            self.config.discord_rpc_enabled = sr_cfg.discord_rpc_enabled
+            self.config.sync_remote_setting = sr_cfg.sync_remote_setting
+            self.config.save(str(self.config_path))
+            self._config_mtime = self._read_config_mtime(self.config_path)
         self._autosave_ticks = 0
 
         self.firebase_svc = FirebaseNativeService()
@@ -199,9 +220,11 @@ class HabitlyMainWindow(QMainWindow):
             self.firebase_svc.configure_service_account(uid, sa_path)
             if not self.firebase_svc.uid:
                 self.firebase_svc.connect_with_uid(uid)
-        elif self.firebase_svc.uid and not self.config.habitly_uid:
-            self.config.habitly_uid = self.firebase_svc.uid
-            self.config.save(str(self.config_path))
+        elif self.firebase_svc.uid:
+            if not self.config.habitly_uid:
+                self.config.habitly_uid = self.firebase_svc.uid
+                self.config.save(str(self.config_path))
+            self._mirror_toggles_to_smartrpc_config()
 
         # Instant offline cache load (<1s startup)
         self.store = HabitlyStore()
@@ -424,19 +447,63 @@ class HabitlyMainWindow(QMainWindow):
         elif index == 3:
             self.settings_view.refresh()
 
-    def _read_config_mtime(self) -> float:
+    def _read_config_mtime(self, path: Path | None = None) -> float:
+        target = path or self.config_path
         try:
-            return float(os.path.getmtime(self.config_path))
+            return float(os.path.getmtime(target))
         except OSError:
             return 0.0
 
+    def _mirror_toggles_to_smartrpc_config(self) -> None:
+        try:
+            if self.smartrpc_config_path.resolve() == self.config_path.resolve():
+                return
+            if not self.smartrpc_config_path.parent.exists():
+                return
+            sr_cfg = AppConfig.load(str(self.smartrpc_config_path))
+            sr_cfg.habitly_telemetry_enabled = self.config.habitly_telemetry_enabled
+            sr_cfg.discord_rpc_enabled = self.config.discord_rpc_enabled
+            if self.config.habitly_uid:
+                sr_cfg.habitly_uid = self.config.habitly_uid
+            sr_cfg.save(str(self.smartrpc_config_path))
+            self._smartrpc_config_mtime = self._read_config_mtime(self.smartrpc_config_path)
+        except Exception:
+            pass
+
     def _reload_external_config_if_changed(self) -> bool:
-        """Detect changes written to rpc_config.json by standalone SmartRPC and apply immediately."""
-        cur_mtime = self._read_config_mtime()
-        if cur_mtime <= 0.0 or cur_mtime == self._config_mtime:
+        """Detect changes written to shared Google session or rpc_config.json by SmartRPC."""
+        cur_sess_mtime = get_session_mtime()
+        if cur_sess_mtime != self._session_mtime:
+            self._session_mtime = cur_sess_mtime
+            changed, _old_uid, new_uid = self.firebase_svc.reload_shared_session()
+            if changed:
+                self.config.habitly_uid = new_uid
+                self.config.save(str(self.config_path))
+                self._config_mtime = self._read_config_mtime(self.config_path)
+                self.rpc_worker.refresh()
+                self._refresh_all()
+                if new_uid and self.firebase_svc.is_cloud_signed_in:
+                    self._trigger_cloud_load()
+                else:
+                    self._save_pill.setText("● Local cache mode")
+
+        local_mtime = self._read_config_mtime(self.config_path)
+        sr_mtime = self._read_config_mtime(self.smartrpc_config_path)
+
+        source_path = None
+        if sr_mtime > 0.0 and sr_mtime != self._smartrpc_config_mtime and (
+            self.smartrpc_config_path.resolve() != self.config_path.resolve()
+        ):
+            self._smartrpc_config_mtime = sr_mtime
+            source_path = self.smartrpc_config_path
+        elif local_mtime > 0.0 and local_mtime != self._config_mtime:
+            self._config_mtime = local_mtime
+            source_path = self.config_path
+
+        if source_path is None:
             return False
-        self._config_mtime = cur_mtime
-        reloaded = AppConfig.load(str(self.config_path))
+
+        reloaded = AppConfig.load(str(source_path))
         changed_telemetry = reloaded.habitly_telemetry_enabled != self.config.habitly_telemetry_enabled
         changed_discord = reloaded.discord_rpc_enabled != self.config.discord_rpc_enabled
         changed_sync = reloaded.sync_remote_setting != self.config.sync_remote_setting
@@ -445,9 +512,15 @@ class HabitlyMainWindow(QMainWindow):
         self.config.habitly_telemetry_enabled = reloaded.habitly_telemetry_enabled
         self.config.discord_rpc_enabled = reloaded.discord_rpc_enabled
         self.config.sync_remote_setting = reloaded.sync_remote_setting
-        self.config.habitly_uid = reloaded.habitly_uid
-        self.config.habitly_service_account_path = reloaded.habitly_service_account_path
+        if reloaded.habitly_uid:
+            self.config.habitly_uid = reloaded.habitly_uid
+        if reloaded.habitly_service_account_path:
+            self.config.habitly_service_account_path = reloaded.habitly_service_account_path
         self.config.habitly_flush_interval = reloaded.habitly_flush_interval
+        if source_path == self.smartrpc_config_path:
+            self.config.save(str(self.config_path))
+            self._config_mtime = self._read_config_mtime(self.config_path)
+
         self.store.state.setdefault("settings", {})["rpcSyncEnabled"] = bool(self.config.habitly_telemetry_enabled)
         today_key = HabitlyStore.today_date_key()
         if today_key in self.store.telemetry_by_date:
@@ -456,6 +529,8 @@ class HabitlyMainWindow(QMainWindow):
         self.tray.sync_toggles(self.config.discord_rpc_enabled, self.config.habitly_telemetry_enabled)
         self.rpc_worker.refresh()
         self.settings_view.refresh()
+        if changed_telemetry and self.firebase_svc.is_cloud_signed_in:
+            self._run_task(CloudTaskThread(self.firebase_svc, "push_sync", self.config.habitly_telemetry_enabled))
         self.dashboard_view.refresh_telemetry_only(getattr(self, "_latest_rpc_state", None))
         return True
 
@@ -690,7 +765,8 @@ class HabitlyMainWindow(QMainWindow):
 
     def _on_toggles_changed(self) -> None:
         self.config.save(str(self.config_path))
-        self._config_mtime = self._read_config_mtime()
+        self._config_mtime = self._read_config_mtime(self.config_path)
+        self._mirror_toggles_to_smartrpc_config()
         self.store.state.setdefault("settings", {})["rpcSyncEnabled"] = bool(self.config.habitly_telemetry_enabled)
         today_key = HabitlyStore.today_date_key()
         if today_key in self.store.telemetry_by_date:
@@ -809,15 +885,25 @@ class HabitlyMainWindow(QMainWindow):
             self._save_pill.setText("● Google Sign-In failed")
             QMessageBox.warning(self, APP_TITLE, f"Google sign-in failed:\n{err}")
             return
+        self._session_mtime = get_session_mtime()
         self.config.habitly_uid = sess["uid"]
         self.config.save(str(self.config_path))
+        self._mirror_toggles_to_smartrpc_config()
         self.rpc_worker.refresh()
         self._refresh_all()
         self._trigger_cloud_load()
-        QMessageBox.information(self, APP_TITLE, f"Signed in with Google as {self.firebase_svc.display_name}.")
+        QMessageBox.information(
+            self,
+            APP_TITLE,
+            f"Signed in with Google as {self.firebase_svc.display_name}.\nHabitly Pro & SmartRPC are now linked!",
+        )
 
     def _on_auth_logout(self) -> None:
         self.firebase_svc.clear_session()
+        self._session_mtime = get_session_mtime()
+        self.config.habitly_uid = ""
+        self.config.save(str(self.config_path))
+        self.rpc_worker.refresh()
         self._refresh_all()
 
     def _on_backup_or_reset(self) -> None:

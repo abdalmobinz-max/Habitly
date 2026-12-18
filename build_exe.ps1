@@ -18,15 +18,15 @@ if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller failed with exit code $LASTEXITCODE"
 }
 
-$BuiltExe = Join-Path $PSScriptRoot "dist\Habitly-Pro-v1.0.1.exe"
+$BuiltExe = Join-Path $PSScriptRoot "dist\Habitly-Pro-v1.1.0.exe"
 if (-not (Test-Path $BuiltExe)) {
-    throw "Build failed: dist\Habitly-Pro-v1.0.1.exe not found."
+    throw "Build failed: dist\Habitly-Pro-v1.1.0.exe not found."
 }
 
-$ReleaseDir = Join-Path $PSScriptRoot "releases\v1.0.1"
+$ReleaseDir = Join-Path $PSScriptRoot "releases\v1.1.0"
 New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null
 
-Write-Host "3/4 Compiling Windows Installer releases\v1.0.1\Habitly-Pro-v1.0.1-Setup.exe..." -ForegroundColor Cyan
+Write-Host "3/4 Compiling Windows Installer releases\v1.1.0\Habitly-Pro-v1.1.0-Setup.exe..." -ForegroundColor Cyan
 $IsccCandidates = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",

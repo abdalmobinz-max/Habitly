@@ -456,8 +456,9 @@
 }
 
 .telemetry-pill.paused {
-  background: var(--pink);
-  color: #7c2d4b;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #ef4444;
 }
 
 .telemetry-grid {

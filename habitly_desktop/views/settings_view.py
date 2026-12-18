@@ -147,6 +147,19 @@ class SettingsView(QScrollArea):
             )
         )
 
+        self._rpc_adv_btn = QPushButton("▸ Advanced: Manual UID / Service Account")
+        self._rpc_adv_btn.setFlat(True)
+        self._rpc_adv_btn.setCursor(Qt.PointingHandCursor)
+        self._rpc_adv_btn.setStyleSheet("color: #78817b; text-align: left; font-size: 12px; padding: 2px 0;")
+        self._rpc_adv_btn.clicked.connect(self._toggle_rpc_advanced)
+        rl.addWidget(self._rpc_adv_btn, alignment=Qt.AlignLeft)
+
+        self._rpc_adv_box = QWidget()
+        self._rpc_adv_box.setVisible(False)
+        adv_l = QVBoxLayout(self._rpc_adv_box)
+        adv_l.setContentsMargins(0, 2, 0, 2)
+        adv_l.setSpacing(8)
+
         uid_lbl = QLabel("Habitly UID")
         uid_lbl.setObjectName("FormLabel")
         uid_lbl.setFixedWidth(92)
@@ -155,7 +168,7 @@ class SettingsView(QScrollArea):
         self._uid_edit = QLineEdit()
         self._uid_edit.setPlaceholderText("Auto-filled on Google Sign-In")
         uid_row.addWidget(self._uid_edit, stretch=1)
-        rl.addLayout(uid_row)
+        adv_l.addLayout(uid_row)
 
         sa_lbl = QLabel("Service JSON")
         sa_lbl.setObjectName("FormLabel")
@@ -163,13 +176,14 @@ class SettingsView(QScrollArea):
         sa_row = QHBoxLayout()
         sa_row.addWidget(sa_lbl)
         self._sa_edit = QLineEdit()
-        self._sa_edit.setPlaceholderText("habitly-service-account.json")
+        self._sa_edit.setPlaceholderText("Optional headless habitly-service-account.json")
         browse_sa = QPushButton("Browse…")
         browse_sa.setObjectName("SecondaryBtn")
         browse_sa.clicked.connect(self._browse_sa)
         sa_row.addWidget(self._sa_edit, stretch=1)
         sa_row.addWidget(browse_sa)
-        rl.addLayout(sa_row)
+        adv_l.addLayout(sa_row)
+        rl.addWidget(self._rpc_adv_box)
 
         flush_lbl = QLabel("Sync interval")
         flush_lbl.setObjectName("FormLabel")
@@ -346,14 +360,14 @@ class SettingsView(QScrollArea):
 
             if self.firebase_svc.uid:
                 self._auth_status_lbl.setText(
-                    f"Signed in with Google as {self.firebase_svc.display_name} • UID: {self.firebase_svc.uid}"
+                    f"Signed in with Google as {self.firebase_svc.display_name} — linked across Habitly Pro & SmartRPC."
                 )
                 self._google_btn.setText("Switch Google Account")
                 self._copy_uid_btn.setVisible(True)
                 self._signout_btn.setVisible(True)
             else:
                 self._auth_status_lbl.setText(
-                    "Not signed in — continue with the same Google account you use on Habitly Web."
+                    "Not signed in — continue once with Google to connect Habitly Web, Desktop & SmartRPC automatically."
                 )
                 self._google_btn.setText("Continue with Google")
                 self._copy_uid_btn.setVisible(False)
@@ -415,6 +429,13 @@ class SettingsView(QScrollArea):
             return
         self.config.sync_remote_setting = bool(checked)
         self.toggles_changed.emit()
+
+    def _toggle_rpc_advanced(self) -> None:
+        vis = not self._rpc_adv_box.isVisible()
+        self._rpc_adv_box.setVisible(vis)
+        self._rpc_adv_btn.setText(
+            ("▾ " if vis else "▸ ") + "Advanced: Manual UID / Service Account"
+        )
 
     def _browse_sa(self) -> None:
         path, _ = QFileDialog.getOpenFileName(

@@ -182,6 +182,8 @@ class DashboardView(QScrollArea):
             "Desktop & Gaming Telemetry (Smart-RPC)",
             "Whole-day desktop & gaming activity persisted locally & synced every 30 seconds.",
         )
+        sub_labels = self._tel_title_lbl.findChildren(QLabel)
+        self._tel_sub_lbl = sub_labels[1] if len(sub_labels) > 1 else None
         self._tel_pill = QLabel("Waiting for Smart-RPC")
         self._tel_pill.setObjectName("TelemetryPill")
         tel_head.addWidget(self._tel_title_lbl, stretch=1)
@@ -529,14 +531,26 @@ class DashboardView(QScrollArea):
         tel_status = str((tel or {}).get("status") or "").lower()
         is_paused = (not sync_enabled) or (tel_status in ("paused", "offline"))
         if is_paused:
-            self._tel_pill.setText("Sync Paused")
+            self._tel_pill.setText("● Telemetry Disconnected")
             self._tel_pill.setProperty("state", "paused")
+            if self._tel_sub_lbl is not None:
+                self._tel_sub_lbl.setText(
+                    "Telemetry disconnected — live desktop & gaming sync is turned off in SmartRPC."
+                )
         elif tel:
             self._tel_pill.setText("● Live • Connected")
             self._tel_pill.setProperty("state", "live")
+            if self._tel_sub_lbl is not None:
+                self._tel_sub_lbl.setText(
+                    "Whole-day desktop & gaming activity persisted locally & synced every 30 seconds."
+                )
         else:
             self._tel_pill.setText("Waiting for Activity")
             self._tel_pill.setProperty("state", "")
+            if self._tel_sub_lbl is not None:
+                self._tel_sub_lbl.setText(
+                    "Whole-day desktop & gaming activity persisted locally & synced every 30 seconds."
+                )
         self._tel_pill.style().unpolish(self._tel_pill)
         self._tel_pill.style().polish(self._tel_pill)
 
@@ -564,7 +578,10 @@ class DashboardView(QScrollArea):
                 self._tel_apps_layout.addWidget(self._make_progress_row(name, pct, _format_mins(mins)))
 
         if is_paused:
-            self._tel_live_fg.setText("Telemetry sync paused — enable 'Sync Telemetry to Habitly' in Settings or SmartRPC to resume.")
+            self._tel_live_fg.setText(
+                '● Telemetry disconnected — re-enable "Sync Telemetry to Habitly" in SmartRPC or Settings to resume tracking.'
+            )
+            self._tel_live_fg.setStyleSheet("color: #b91c1c; font-size: 11px; font-weight: 700;")
         elif rpc_state:
             fg_exe = rpc_state.get("foreground_exe") or "Idle"
             hab = rpc_state.get("habitly_status") or {}
@@ -572,6 +589,7 @@ class DashboardView(QScrollArea):
             cur_cat = hab.get("current_category") or "other"
             transport = rpc_state.get("transport_detail") or "—"
             self._tel_live_fg.setText(f"Active: {cur_app} [{cur_cat}]  •  Discord: {transport}")
+            self._tel_live_fg.setStyleSheet("color: #78817b; font-size: 11px; font-weight: 400;")
 
     def _make_progress_row(self, label: str, pct: int, right_text: str) -> QWidget:
         w = QWidget()
