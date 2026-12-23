@@ -8,7 +8,6 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from habitly_desktop.store import HabitlyStore, MONTHS, format_rule_badge
-from habitly_desktop.theme import HabitHeatStripWidget
+from habitly_desktop.theme import HabitCheckWidget, HabitHeatStripWidget
 
 
 class TrackerView(QScrollArea):
@@ -108,7 +107,9 @@ class TrackerView(QScrollArea):
         self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._table.setSelectionMode(QAbstractItemView.NoSelection)
         self._table.verticalHeader().setVisible(False)
-        self._table.setMinimumHeight(340)
+        self._table.horizontalHeader().setDefaultAlignment(Qt.AlignCenter)
+        self._table.horizontalHeader().setFixedHeight(44)
+        self._table.setMinimumHeight(140)
         self._table.cellClicked.connect(self._on_table_cell_clicked)
         cl.addWidget(self._table)
         root.addWidget(card)
@@ -304,7 +305,7 @@ class TrackerView(QScrollArea):
                     cl = QHBoxLayout(cell)
                     cl.setContentsMargins(0, 0, 0, 0)
                     cl.setAlignment(Qt.AlignCenter)
-                    cb = QCheckBox()
+                    cb = HabitCheckWidget(size=22)
                     cb.setChecked(self.store.get_value(self.store.selected_year, self.store.selected_month, r, d))
                     cb.setEnabled(not col_locked)
                     if col_locked:
@@ -319,6 +320,10 @@ class TrackerView(QScrollArea):
                 rate_item.setTextAlignment(Qt.AlignCenter)
                 rate_item.setForeground(QColor("#255d46"))
                 self._table.setItem(r, days + 1, rate_item)
+
+            header_h = max(44, self._table.horizontalHeader().height() or 44)
+            rows_h = sum(self._table.rowHeight(r) for r in range(len(configs)))
+            self._table.setFixedHeight(min(540, max(120, header_h + rows_h + 18)))
 
             # Habit Selector for Deep Dive
             self._habit_select.clear()

@@ -6,7 +6,6 @@ from datetime import date
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -22,6 +21,7 @@ from habitly_desktop.store import HabitlyStore, MONTHS, format_rule_badge
 from habitly_desktop.theme import (
     AquariumWidget,
     DonutWidget,
+    HabitCheckWidget,
     HistoryBarChartWidget,
     MonthlyBarChartWidget,
 )
@@ -457,17 +457,22 @@ class DashboardView(QScrollArea):
                 row.setStyleSheet("background-color: #f6f8f6; border: 1px solid #e4e9e4; border-radius: 16px;")
             rl = QHBoxLayout(row)
             rl.setContentsMargins(12, 9, 12, 9)
-            cb = QCheckBox(habit["name"])
+            rl.setSpacing(10)
+            cb = HabitCheckWidget(size=20)
             cb.setChecked(done)
             cb.setEnabled(not locked)
-            cb.setStyleSheet(
+            name_lbl = QLabel(habit["name"])
+            name_lbl.setStyleSheet(
                 "font-size: 12px; font-weight: 600; color: #78817b; text-decoration: line-through;"
                 if done
                 else ("font-size: 12px; font-weight: 600; color: #78817b;" if locked else "font-size: 12px; font-weight: 600; color: #1d2822;")
             )
             if not locked:
                 cb.toggled.connect(lambda checked, i=idx: self.habit_toggled.emit(i, checked))
-            rl.addWidget(cb, stretch=1)
+                name_lbl.setCursor(Qt.PointingHandCursor)
+                name_lbl.mousePressEvent = lambda _e, w=cb: w.toggle()
+            rl.addWidget(cb)
+            rl.addWidget(name_lbl, stretch=1)
 
             badge = format_rule_badge(habit.get("rule"))
             if badge:

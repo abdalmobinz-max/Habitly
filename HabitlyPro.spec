@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Pure Native PySide6 Habitly Pro v1.2.0 Desktop Executable."""
+"""PyInstaller spec for Pure Native PySide6 Habitly Pro v1.2.1 Desktop Executable."""
 
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -95,7 +95,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Habitly-Pro-v1.2.0",
+    name="Habitly-Pro-v1.2.1",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

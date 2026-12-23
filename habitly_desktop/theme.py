@@ -441,6 +441,61 @@ def apply_light_palette(app: QApplication) -> None:
     app.setPalette(pal)
 
 
+class HabitCheckWidget(QAbstractButton):
+    """Web-matched rounded 22x22 checkbox with crisp white checkmark for unlocked & locked states."""
+
+    def __init__(self, size: int = 22, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setFixedSize(size, size)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        self.setCursor(Qt.PointingHandCursor if self.isEnabled() else Qt.ForbiddenCursor)
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w = float(self.width())
+        h = float(self.height())
+        rect = QRectF(1.0, 1.0, w - 2.0, h - 2.0)
+
+        checked = self.isChecked()
+        enabled = self.isEnabled()
+        hovered = enabled and self.underMouse()
+
+        if checked:
+            if enabled:
+                fill = QColor("#1e4d3a") if hovered else QColor("#255d46")
+            else:
+                # Locked checked state matches Web UI muted sage green (.check:checked:disabled)
+                fill = QColor("#739586")
+            border = fill
+        else:
+            if enabled:
+                fill = QColor("#f7faf8") if hovered else QColor("#ffffff")
+                border = QColor("#9bb3a5") if hovered else QColor("#d7ded9")
+            else:
+                fill = QColor("#f8faf8")
+                border = QColor("#dde3df")
+
+        p.setPen(QPen(border, 1.5))
+        p.setBrush(fill)
+        p.drawRoundedRect(rect, 6.5, 6.5)
+
+        if checked:
+            s = w / 22.0
+            path = QPainterPath()
+            path.moveTo(6.0 * s, 11.4 * s)
+            path.lineTo(9.6 * s, 15.1 * s)
+            path.lineTo(16.2 * s, 7.2 * s)
+            pen = QPen(QColor("#ffffff"), max(2.0, 2.3 * s), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            p.setPen(pen)
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
+
+
 class HabitlyToggle(QAbstractButton):
     """Animated pill toggle switch matching Habitly Pro's green/lime styling."""
 
